@@ -5,7 +5,7 @@ export const login = async (
     request: LoginRequestData
 ): Promise<APIResponse<LoginResponseData>> => {
     const response = await apicall.post<APIResponse<LoginResponseData>>(
-        "/login",
+        "/auth/login",
         request
     );
 
@@ -17,7 +17,7 @@ export const register = async (
     request: RegisterRequestData
 ): Promise<APIResponse<UserResponseData>> => {
     const response = await apicall.post<APIResponse<UserResponseData>>(
-        "/register",
+        "/auth/register",
         request
     );
 
@@ -28,7 +28,7 @@ export const logout = async (
     refreshToken: string
 ): Promise<APIResponse<null>> => {
     const response = await apicall.post<APIResponse<null>>(
-        "/logout",
+        "/auth/logout",
         null,
         {
             params: {
@@ -44,7 +44,7 @@ export const verifyEmail = async (
     request: VerifyEmailRequestData
 ): Promise<APIResponse<null>> => {
     const response = await apicall.post<APIResponse<null>>(
-        "/verify-email",
+        "/auth/verify-email",
         request
     );
 
@@ -56,7 +56,7 @@ export const resendVerificationEmail = async (
     email: string
 ): Promise<APIResponse<null>> => {
     const response = await apicall.post<APIResponse<null>>(
-        "/resendVerify-email",
+        "/auth/resendVerify-email",
         null,
         {
             params: {

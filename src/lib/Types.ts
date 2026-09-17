@@ -1,4 +1,4 @@
-export type Role = "USER" | "ADMIN" | "PROVIDER" | "SUPPORT";
+export type Role = "CUSTOMER" | "ADMIN" | "PROVIDER" | "SUPPORT";
 
 export type LoginRequestData = {
     email: string;
@@ -6,10 +6,10 @@ export type LoginRequestData = {
 };
 
 export type APIResponse<T> = {
-    data: T;
     message: string;
     status: boolean;
     time: string;
+    data: T;
 };
 export type LoginResponseData = {
     accessToken: string;
@@ -18,7 +18,7 @@ export type LoginResponseData = {
     userId: string;
     role: Role;
     email: string;
-    message: string;
+    message: string | null;
 };
 
 export type UserResponseData = {

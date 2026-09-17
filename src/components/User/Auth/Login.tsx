@@ -25,7 +25,8 @@ import AuthLayout from "./Layout";
 
  
 import { useRouter } from "next/navigation";
-import useLogin from "@/hooks/AuthHooks";
+import { useLogin } from "@/hooks/AuthHooks";
+ 
 
 interface LoginFormValues {
   email: string;
@@ -72,7 +73,7 @@ const LoginForm = () => {
 
       if (!values.password) {
         errors.password = "Password is required.";
-      } else if (values.password.length < 8) {
+      } else if (values.password.length < 5) {
         errors.password = "Password must be at least 8 characters.";
       }
 

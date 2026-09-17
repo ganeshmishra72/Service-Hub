@@ -24,7 +24,7 @@ export const useAuthStore = create<AuthService>()(
             isAuthenticated: false,
 
             // Login response
-            login: (loginData: LoginResponseData) => {
+            loginData: (loginData: LoginResponseData) => {
                 set({
                     accessToken: loginData.accessToken,
                     refreshToken: loginData.refreshToken,

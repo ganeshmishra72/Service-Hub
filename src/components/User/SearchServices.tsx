@@ -14,6 +14,9 @@ import { MdAcUnit, MdCleaningServices } from "react-icons/md";
 import { GiPipes, GiHammerNails } from "react-icons/gi";
 
 import ServiceCategories from "./Servicecategories";
+import PopularServices from "./PopularServices";
+import EmergencyService from "./EmergencyService";
+import RecentServices from "./RecentServices";
 
 // ==================================================
 // TYPES & DATA
@@ -98,7 +101,7 @@ export default function SearchServices() {
   const hasQuery = query.trim().length > 0;
 
   return (
-    <div className="mx-auto min-h-screen w-full max-w-2xl bg-white dark:bg-neutral-950">
+    <div className="mx-auto min-h-screen w-full max-w-5xl bg-white dark:bg-neutral-950">
       {/* ===== Header / Search bar ===== */}
       <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-neutral-100 bg-white/95 px-4 py-3 backdrop-blur dark:border-neutral-900 dark:bg-neutral-950/95">
         <button
@@ -109,7 +112,7 @@ export default function SearchServices() {
           <FiArrowLeft className="h-5 w-5" />
         </button>
 
-        <div className="flex w-full items-center gap-2.5 rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 transition focus-within:border-[#E3C56A] dark:border-neutral-800 dark:bg-neutral-900">
+        <div className="mx-auto flex w-full max-w-2xl items-center gap-2.5 rounded-xl border border-neutral-200 bg-neutral-50 px-3.5 py-2.5 transition focus-within:border-[#E3C56A] dark:border-neutral-800 dark:bg-neutral-900">
           <FiSearch className="h-4 w-4 flex-none text-neutral-400" />
           <input
             autoFocus
@@ -131,7 +134,7 @@ export default function SearchServices() {
       </div>
 
       {/* ===== Body ===== */}
-      <div className="px-4 py-5">
+      <div className="px-4 py-5 sm:px-6 lg:px-0">
         <AnimatePresence mode="wait">
           {!hasQuery && (
             <motion.div
@@ -141,7 +144,9 @@ export default function SearchServices() {
               exit={{ opacity: 0 }}
               custom={0}
               variants={fadeUp}
+              className="mx-auto w-full max-w-7xl"
             >
+              {/* Popular searches */}
               <h2 className="mb-3 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
                 Popular searches
               </h2>
@@ -157,8 +162,24 @@ export default function SearchServices() {
                 ))}
               </div>
 
-              <div className="mt-8">
-                <ServiceCategories  />
+              {/* Service Categories */}
+              <div className="mt-10">
+                <ServiceCategories embedded />
+              </div>
+
+              {/* Popular Services */}
+              <div className="mt-10">
+                <PopularServices embedded />
+              </div>
+
+              {/* Emergency Service */}
+              <div className="mt-10">
+                <EmergencyService embedded />
+              </div>
+
+              {/* Recent Services */}
+              <div className="mt-10 mb-4">
+                <RecentServices embedded />
               </div>
             </motion.div>
           )}
@@ -169,7 +190,7 @@ export default function SearchServices() {
               initial="hidden"
               animate="show"
               exit={{ opacity: 0 }}
-              className="space-y-6"
+              className="mx-auto w-full max-w-2xl space-y-6"
             >
               {results.map((cat, i) => (
                 <motion.section key={cat.id} custom={i} variants={fadeUp} initial="hidden" animate="show">
@@ -208,7 +229,7 @@ export default function SearchServices() {
               exit={{ opacity: 0 }}
               custom={0}
               variants={fadeUp}
-              className="flex flex-col items-center py-16 text-center"
+              className="mx-auto flex w-full max-w-2xl flex-col items-center py-16 text-center"
             >
               <span className="flex h-14 w-14 items-center justify-center rounded-full bg-neutral-100 text-neutral-400 dark:bg-neutral-900 dark:text-neutral-500">
                 <FiSearch className="h-6 w-6" />

@@ -178,24 +178,20 @@ export default function HomeDashboard({
             <FiChevronDown className="h-4 w-4 text-neutral-400" />
           </Link>
 
-          <form
+          <div
             onSubmit={(e) => e.preventDefault()}
-            className="flex w-full items-center gap-2.5 rounded-xl border border-neutral-200 bg-neutral-50 px-4 py-3 text-left text-sm text-neutral-500 transition focus-within:border-[#E3C56A] lg:max-w-xl dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400"
+            className="flex w-full items-center gap-2.5  lg:max-w-xl dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-400"
           >
-            <FiSearch className="h-4 w-4 flex-none" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="What service do you need?"
-              className="w-full bg-transparent text-neutral-800 placeholder:text-neutral-500 focus:outline-none dark:text-neutral-100 dark:placeholder:text-neutral-400"
-            />
-            <button
+            
+             
+            <Link
+              href={"/search-service"}
               type="submit"
-              className="hidden flex-none rounded-lg bg-[#B8860B] px-4 py-1.5 text-sm font-medium text-white transition hover:bg-[#9C7209] lg:block dark:bg-[#E3B341] dark:text-neutral-900 dark:hover:bg-[#d1a437]"
+              className="hidden flex-none rounded-lg bg-[#B8860B] p-4 text-sm font-medium text-white transition hover:bg-[#9C7209] lg:block dark:bg-[#E3B341] dark:text-neutral-900 dark:hover:bg-[#d1a437] w-full"
             >
-              Search
-            </button>
-          </form>
+              Search Service
+            </Link>
+          </div>
         </div>
       </motion.header>
 
@@ -211,8 +207,9 @@ export default function HomeDashboard({
               </h2>
               <div className="grid grid-cols-3 gap-3 md:grid-cols-6">
                 {CATEGORIES.map((cat) => (
-                  <button
+                  <Link
                     key={cat.id}
+                    href="/request/select-service"
                     className="flex flex-col items-center gap-2 rounded-xl border border-neutral-100 bg-white py-4 text-center shadow-sm transition hover:-translate-y-0.5 hover:border-[#E3C56A] hover:shadow dark:border-neutral-800 dark:bg-neutral-900"
                   >
                     <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#FBF3DE] text-[#96730B] dark:bg-[#B8860B]/15 dark:text-[#E3B341]">
@@ -221,7 +218,7 @@ export default function HomeDashboard({
                     <span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
                       {cat.label}
                     </span>
-                  </button>
+                  </Link>
                 ))}
               </div>
             </motion.section>
@@ -233,7 +230,7 @@ export default function HomeDashboard({
                   Popular Services
                 </h2>
                 <Link
-                  href="#"
+                  href="/request/select-service"
                   className="flex items-center text-xs font-medium text-[#96730B] lg:text-sm dark:text-[#E3B341]"
                 >
                   See all <FiChevronRight className="h-3.5 w-3.5" />
@@ -241,8 +238,9 @@ export default function HomeDashboard({
               </div>
               <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 lg:grid lg:grid-cols-4 lg:gap-4 lg:overflow-visible">
                 {POPULAR_SERVICES.map((service) => (
-                  <button
+                  <Link
                     key={service.id}
+                    href="/request/select-service"
                     className="flex w-32 flex-none flex-col items-start gap-3 rounded-xl border border-neutral-100 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#E3C56A] hover:shadow lg:w-auto dark:border-neutral-800 dark:bg-neutral-900"
                   >
                     <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#FBF3DE] text-[#96730B] dark:bg-[#B8860B]/15 dark:text-[#E3B341]">
@@ -256,7 +254,7 @@ export default function HomeDashboard({
                         From {service.priceFrom}
                       </p>
                     </div>
-                  </button>
+                  </Link>
                 ))}
               </div>
             </motion.section>

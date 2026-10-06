@@ -26,6 +26,7 @@ import type { IconType } from "react-icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import ProviderLayout from "./Layout";
 
 interface ProviderDashboardProps {
   providerName?: string;
@@ -151,7 +152,8 @@ export default function ProviderDashboard({
   };
 
   return (
-    <motion.div
+   <ProviderLayout>
+     <motion.div
       variants={containerVariants}
       initial="hidden"
       animate="show"
@@ -489,5 +491,6 @@ export default function ProviderDashboard({
         </motion.aside>
       </div>
     </motion.div>
+   </ProviderLayout>
   );
 }

@@ -2,6 +2,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion, type Variants } from "motion/react";
 import {
   FiArrowRight,
@@ -12,6 +13,7 @@ import {
   FiLoader,
   FiMapPin,
   FiNavigation,
+  FiPlay,
   FiUser,
 } from "react-icons/fi";
 import type { IconType } from "react-icons";
@@ -383,6 +385,15 @@ export default function ProviderJobs() {
                           )}
                           {job.status}
                         </Badge>
+                        <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
+                          <Link
+                            href={`/provider/job-execution?jobId=${job.id}`}
+                            className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-4 text-sm font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-50 dark:border-indigo-500/30 dark:bg-neutral-900 dark:text-indigo-300 dark:hover:bg-indigo-500/10"
+                          >
+                            <FiPlay className="h-3.5 w-3.5 fill-current" />
+                            Execute Job
+                          </Link>
+                        </motion.div>
                         {style.nextLabel && (
                           <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
                             <Button

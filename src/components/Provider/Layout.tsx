@@ -12,6 +12,7 @@ import {
   FiDollarSign,
   FiHome,
   FiSearch,
+  FiTool,
   FiUser,
   FiZap,
 } from "react-icons/fi";
@@ -36,6 +37,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { label: "Home", href: "/provider", icon: FiHome },
   { label: "Jobs", href: "/provider/jobs", icon: FiBriefcase },
+  { label: "Job Execution", href: "/provider/job-execution", icon: FiTool },
   { label: "Earnings", href: "/provider/earnings", icon: FiDollarSign },
   { label: "Notifications", href: "/provider/notifications", icon: FiBell },
   { label: "Profile", href: "/provider/profile", icon: FiUser },

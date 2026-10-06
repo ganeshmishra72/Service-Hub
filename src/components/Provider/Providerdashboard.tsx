@@ -2,6 +2,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { AnimatePresence, motion, type Variants } from "motion/react";
 import {
   FiArrowRight,
@@ -152,8 +153,8 @@ export default function ProviderDashboard({
   };
 
   return (
-   <ProviderLayout>
-     <motion.div
+    <ProviderLayout>
+      <motion.div
       variants={containerVariants}
       initial="hidden"
       animate="show"
@@ -286,11 +287,14 @@ export default function ProviderDashboard({
                 </Badge>
               </div>
               <Button
+            
                 variant="ghost"
                 className="h-10 gap-1.5 rounded-xl text-sm font-medium text-indigo-600 hover:bg-indigo-50 hover:text-indigo-700 dark:text-indigo-300 dark:hover:bg-indigo-500/10"
               >
-                View all
-                <FiArrowRight className="h-4 w-4" />
+                <Link href="/provider/jobs">
+                  View all
+                  <FiArrowRight className="h-4 w-4" />
+                </Link>
               </Button>
             </div>
 
@@ -481,16 +485,19 @@ export default function ProviderDashboard({
             </div>
             <p className="text-4xl font-semibold tracking-tight">₹1,850</p>
             <Button
+        
               variant="secondary"
               className="h-11 w-full gap-2 rounded-xl bg-white/15 text-white backdrop-blur hover:bg-white/25"
             >
-              View earnings
-              <FiArrowRight className="h-4 w-4" />
+              <Link href="/provider/earnings">
+                View earnings
+                <FiArrowRight className="h-4 w-4" />
+              </Link>
             </Button>
           </Card>
         </motion.aside>
       </div>
     </motion.div>
-   </ProviderLayout>
+    </ProviderLayout>
   );
 }

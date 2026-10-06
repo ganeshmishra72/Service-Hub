@@ -1,4 +1,4 @@
-import ProviderDashboard from '@/components/Provider/Dashboard'
+import ProviderDashboard from '@/components/Provider/Providerdashboard'
 import React from 'react'
 
 const page = () => {

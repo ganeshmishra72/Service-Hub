@@ -9,7 +9,7 @@ import type {
 
 export const useAuthStore = create<AuthService>()(
     persist(
-        (set) => ({
+         (set) => ({
             accessToken: null,
             refreshToken: null,
 

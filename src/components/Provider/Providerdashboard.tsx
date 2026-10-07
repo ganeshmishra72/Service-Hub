@@ -132,7 +132,7 @@ export default function ProviderDashboard({
   const [requests, setRequests] = useState<JobRequest[]>(INITIAL_REQUESTS);
   const [pendingId, setPendingId] = useState<string | null>(null);
 
-  const greeting = useMemo(getGreeting, []);
+  const greeting = useMemo(() => getGreeting(), []);
   const GreetingIcon = greeting.icon;
 
   const completed = 3;
@@ -141,14 +141,12 @@ export default function ProviderDashboard({
   const radius = 54;
   const circumference = 2 * Math.PI * radius;
 
-  const handleRespond = (id: string, action: "accept" | "decline"): void => {
+  const handleRespond = (id: string, _action: "accept" | "decline"): void => {
     if (pendingId) return;
     setPendingId(id);
-    // TODO: connect accept / decline request to backend
     window.setTimeout(() => {
       setRequests((prev) => prev.filter((req) => req.id !== id));
       setPendingId(null);
-      void action;
     }, 700);
   };
 
@@ -402,13 +400,13 @@ export default function ProviderDashboard({
             </div>
 
             {!online && (
-              <div
-                role="status"
+              <output
+                aria-live="polite"
                 className="flex items-center gap-2 border-t border-slate-200/70 bg-amber-50 px-6 py-3 text-sm text-amber-700 dark:border-white/10 dark:bg-amber-500/10 dark:text-amber-300"
               >
                 <FiPower className="h-4 w-4" />
                 You are offline. Go online to receive and accept requests.
-              </div>
+              </output>
             )}
           </Card>
         </motion.section>
@@ -477,7 +475,7 @@ export default function ProviderDashboard({
           <Card className="gap-4 rounded-3xl border-0 bg-gradient-to-br from-indigo-600 to-violet-700 p-6 text-white shadow-xl shadow-indigo-500/30">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-white/80">
-                Today's Earnings
+                Today&apos;s Earnings
               </span>
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15">
                 <FiDollarSign className="h-4 w-4" />

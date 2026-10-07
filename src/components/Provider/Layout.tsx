@@ -11,6 +11,7 @@ import {
   FiChevronRight,
   FiDollarSign,
   FiHome,
+  FiMap,
   FiSearch,
   FiTool,
   FiUser,
@@ -39,6 +40,7 @@ const NAV_ITEMS: NavItem[] = [
   { label: "Jobs", href: "/provider/jobs", icon: FiBriefcase },
   { label: "Job Execution", href: "/provider/job-execution", icon: FiTool },
   { label: "Earnings", href: "/provider/earnings", icon: FiDollarSign },
+  { label: "Location", href: "/provider/locationcard", icon: FiMap },
   { label: "Notifications", href: "/provider/notifications", icon: FiBell },
   { label: "Profile", href: "/provider/profile", icon: FiUser },
 ];

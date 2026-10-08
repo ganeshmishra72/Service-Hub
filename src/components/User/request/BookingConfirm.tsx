@@ -1,0 +1,287 @@
+"use client";
+
+import React, { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { motion } from "motion/react";
+import {
+  FiUser,
+  FiTool,
+  FiAlertCircle,
+  FiMapPin,
+  FiCalendar,
+  FiDollarSign,
+  FiChevronDown,
+  FiChevronUp,
+  FiShield,
+  FiStar,
+  FiCheck,
+  FiEdit2,
+  FiArrowRight,
+  FiInfo,
+} from "react-icons/fi";
+import { PROVIDERS } from "@/lib/providers-data";
+import { SERVICES } from "@/lib/services-data";
+import { FlowHeader } from "./FlowHeader";
+
+function BookingConfirmContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const providerId = searchParams.get("provider") || "p1";
+  const serviceId = searchParams.get("service") || "ac-service";
+  const provider = PROVIDERS.find((p) => p.id === providerId) || PROVIDERS[0];
+  const service = SERVICES.find((s) => s.id === serviceId) || SERVICES[0] || { name: "AC Service" };
+
+  const [detailsOpen, setDetailsOpen] = useState(false);
+
+  const summaryItems = [
+    {
+      icon: <FiUser className="text-violet-500" />,
+      bg: "bg-violet-50",
+      label: "Provider",
+      value: provider.name,
+      sub: provider.specialty,
+      editRoute: `/request/providers?service=${serviceId}`,
+    },
+    {
+      icon: <FiTool className="text-amber-500" />,
+      bg: "bg-amber-50",
+      label: "Service",
+      value: typeof service.name === "string" ? service.name : "AC Service",
+      sub: "Home Appliance",
+      editRoute: `/request/select-service?service=${serviceId}`,
+    },
+    {
+      icon: <FiAlertCircle className="text-rose-500" />,
+      bg: "bg-rose-50",
+      label: "Problem",
+      value: "AC not cooling, loud noise",
+      sub: "AI: Compressor issue – 87% confidence",
+      editRoute: `/request/problem?service=${serviceId}`,
+    },
+    {
+      icon: <FiMapPin className="text-emerald-500" />,
+      bg: "bg-emerald-50",
+      label: "Address",
+      value: "Flat 202, Sunrise Apartments",
+      sub: "Baner, Pune – 411045",
+      editRoute: `/request/select-address?service=${serviceId}`,
+    },
+    {
+      icon: <FiCalendar className="text-blue-500" />,
+      bg: "bg-blue-50",
+      label: "Date & Time",
+      value: "Today – ASAP",
+      sub: "30–60 min estimated arrival",
+      editRoute: `/request/schedule?service=${serviceId}`,
+    },
+  ];
+
+  const priceItems = [
+    { label: "Diagnostic Charge", amount: 299, note: "" },
+    { label: "Labour & Repair", amount: 399, note: "" },
+    { label: "Cleaning", amount: 199, note: "" },
+    { label: "Platform Fee", amount: 49, note: "" },
+    { label: "GST (18%)", amount: 83, note: "" },
+  ];
+  const subtotal = priceItems.reduce((a, i) => a + i.amount, 0);
+
+  const serviceDetails = [
+    "Free re-visit within 30 days if issue persists",
+    "Genuine spare parts with 6-month warranty",
+    "Technician background verified",
+    "Pay after service option available",
+    "Service covered under Service Hub Guarantee",
+  ];
+
+  return (
+    <div className="min-h-screen bg-neutral-50 pb-36">
+      <FlowHeader title="Booking Confirmation" step={1} totalSteps={4} />
+
+      {/* Trust Banner */}
+      <motion.div
+        initial={{ opacity: 0, y: -8 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="mx-4 mt-4 bg-gradient-to-r from-[#B8860B] to-[#E3C56A] rounded-2xl p-4 text-white shadow-lg flex items-center gap-3"
+      >
+        <div className="w-12 h-12 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
+          <FiShield size={22} />
+        </div>
+        <div>
+          <p className="font-bold text-lg">Review Your Booking</p>
+          <p className="text-white/80 text-sm">Confirm details before proceeding to payment</p>
+        </div>
+      </motion.div>
+
+      {/* Provider Quick Summary */}
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.1 }}
+        className="mx-4 mt-4 bg-white rounded-2xl p-4 shadow-sm border border-neutral-100 flex items-center gap-4"
+      >
+        <div className={`w-14 h-14 rounded-xl bg-gradient-to-br ${provider.avatarBg} flex items-center justify-center text-white font-black text-xl shrink-0`}>
+          {provider.initials}
+        </div>
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2">
+            <h3 className="font-bold text-neutral-900">{provider.name}</h3>
+            {provider.verified && <FiShield className="text-blue-500 fill-blue-100 shrink-0" size={14} />}
+          </div>
+          <p className="text-sm text-neutral-500 truncate">{provider.specialty}</p>
+          <div className="flex items-center gap-3 mt-1.5">
+            <div className="flex items-center gap-1 text-xs">
+              <FiStar className="text-amber-400 fill-amber-400" size={12} />
+              <span className="font-semibold text-neutral-900">{provider.rating}</span>
+              <span className="text-neutral-500">({provider.reviews})</span>
+            </div>
+            <span className={`text-xs font-semibold ${provider.availableColor}`}>{provider.available}</span>
+          </div>
+        </div>
+        <button
+          onClick={() => router.push(`/request/providers?service=${serviceId}`)}
+          className="text-[#B8860B] hover:text-[#E3C56A] transition-colors"
+        >
+          <FiEdit2 size={16} />
+        </button>
+      </motion.div>
+
+      {/* Booking Details List */}
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.15 }}
+        className="mx-4 mt-4 bg-white rounded-2xl shadow-sm border border-neutral-100 overflow-hidden"
+      >
+        {summaryItems.map((item, i) => (
+          <motion.div
+            key={i}
+            initial={{ opacity: 0, x: -10 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={{ delay: 0.2 + i * 0.06 }}
+            className={`flex items-center gap-4 p-4 ${i < summaryItems.length - 1 ? "border-b border-neutral-100" : ""}`}
+          >
+            <div className={`w-10 h-10 rounded-xl ${item.bg} flex items-center justify-center shrink-0`}>
+              {item.icon}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs text-neutral-500 font-medium">{item.label}</p>
+              <p className="font-semibold text-neutral-900 text-sm truncate">{item.value}</p>
+              {item.sub && <p className="text-xs text-neutral-400 truncate">{item.sub}</p>}
+            </div>
+            <button
+              onClick={() => router.push(item.editRoute)}
+              className="text-neutral-300 hover:text-[#B8860B] transition-colors shrink-0"
+            >
+              <FiEdit2 size={15} />
+            </button>
+          </motion.div>
+        ))}
+      </motion.div>
+
+      {/* Price Estimate */}
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.4 }}
+        className="mx-4 mt-4 bg-white rounded-2xl shadow-sm border border-neutral-100 overflow-hidden"
+      >
+        <div className="p-4 border-b border-neutral-100 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <FiDollarSign className="text-[#B8860B]" />
+            <h3 className="font-bold text-neutral-900">Price Estimate</h3>
+          </div>
+          <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full font-semibold">Estimate</span>
+        </div>
+        <div className="p-4 space-y-3">
+          {priceItems.map((item, i) => (
+            <div key={i} className="flex justify-between items-center text-sm">
+              <span className="text-neutral-600">{item.label}</span>
+              <span className="font-medium text-neutral-900">₹{item.amount}</span>
+            </div>
+          ))}
+          <div className="border-t border-dashed border-neutral-200 pt-3 mt-3 flex justify-between items-center">
+            <span className="font-bold text-neutral-900">Total Estimate</span>
+            <span className="font-black text-xl text-neutral-900">₹{subtotal}</span>
+          </div>
+          <div className="flex items-start gap-1.5 text-xs text-neutral-400 mt-1">
+            <FiInfo size={12} className="mt-0.5 shrink-0" />
+            <span>Final amount may vary after technician inspection. You only pay after service.</span>
+          </div>
+        </div>
+      </motion.div>
+
+      {/* Service Details Accordion */}
+      <motion.div
+        initial={{ opacity: 0, y: 16 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.5 }}
+        className="mx-4 mt-4 bg-white rounded-2xl shadow-sm border border-neutral-100 overflow-hidden"
+      >
+        <button
+          onClick={() => setDetailsOpen(!detailsOpen)}
+          className="w-full p-4 flex items-center justify-between hover:bg-neutral-50 transition-colors"
+        >
+          <div className="flex items-center gap-2">
+            <FiCheck className="text-emerald-500" />
+            <span className="font-bold text-neutral-900">Service Details & Guarantee</span>
+          </div>
+          {detailsOpen ? <FiChevronUp className="text-neutral-400" /> : <FiChevronDown className="text-neutral-400" />}
+        </button>
+        <motion.div
+          initial={false}
+          animate={{ height: detailsOpen ? "auto" : 0, opacity: detailsOpen ? 1 : 0 }}
+          transition={{ duration: 0.3, ease: "easeInOut" }}
+          className="overflow-hidden"
+        >
+          <div className="px-4 pb-4 space-y-2.5">
+            {serviceDetails.map((detail, i) => (
+              <motion.div
+                key={i}
+                initial={{ opacity: 0, x: -8 }}
+                animate={{ opacity: detailsOpen ? 1 : 0, x: detailsOpen ? 0 : -8 }}
+                transition={{ delay: i * 0.07 }}
+                className="flex items-start gap-2.5"
+              >
+                <div className="w-5 h-5 rounded-full bg-emerald-100 flex items-center justify-center shrink-0 mt-0.5">
+                  <FiCheck className="text-emerald-600" size={11} />
+                </div>
+                <p className="text-sm text-neutral-700">{detail}</p>
+              </motion.div>
+            ))}
+          </div>
+        </motion.div>
+      </motion.div>
+
+      {/* Sticky Bottom */}
+      <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-neutral-200 p-4 pb-8 z-50 shadow-[0_-8px_24px_rgba(0,0,0,0.08)]">
+        <div className="max-w-3xl mx-auto">
+          <div className="flex items-center justify-between mb-3">
+            <div>
+              <p className="text-xs text-neutral-500">Total Estimate</p>
+              <p className="text-2xl font-black text-neutral-900">₹{subtotal}</p>
+            </div>
+            <p className="text-xs text-neutral-400 text-right max-w-[160px]">Pay after service completed</p>
+          </div>
+          <motion.button
+            whileHover={{ scale: 1.01 }}
+            whileTap={{ scale: 0.98 }}
+            onClick={() => router.push(`/request/booking/payment?provider=${providerId}&service=${serviceId}&amount=${subtotal}`)}
+            className="w-full relative overflow-hidden group bg-gradient-to-r from-[#E3C56A] to-[#B8860B] text-white py-4 rounded-2xl font-bold text-lg shadow-lg flex items-center justify-center gap-2"
+          >
+            <div className="absolute inset-0 bg-white/10 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700" />
+            Proceed to Payment
+            <FiArrowRight size={20} />
+          </motion.button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function BookingConfirm() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-neutral-50 flex items-center justify-center"><div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#E3C56A]" /></div>}>
+      <BookingConfirmContent />
+    </Suspense>
+  );
+}

@@ -28,7 +28,7 @@ function ProviderListContent() {
   const filteredAndSortedProviders = useMemo(() => {
     let result = PROVIDERS.filter((provider) => {
       // Distance
-      if (provider.distance > filters.maxDistance) return false;
+      if (provider.distanceKm > filters.maxDistance) return false;
       // Rating
       if (provider.rating < filters.minRating) return false;
       // Price
@@ -36,7 +36,7 @@ function ProviderListContent() {
       // Experience
       if (provider.experience < filters.minExperience) return false;
       // Availability
-      if (filters.availability.length > 0 && !filters.availability.includes(provider.availability)) return false;
+      if (filters.availability.length > 0 && !filters.availability.includes(provider.available)) return false;
       // Skills
       if (filters.skills.length > 0) {
         const hasSkill = provider.skills.some(skill => filters.skills.includes(skill));
@@ -49,7 +49,7 @@ function ProviderListContent() {
     result.sort((a, b) => {
       switch (filters.sort) {
         case 'nearest':
-          return a.distance - b.distance;
+          return a.distanceKm - b.distanceKm;
         case 'top_rated':
           return b.rating - a.rating;
         case 'price_asc':
@@ -59,7 +59,7 @@ function ProviderListContent() {
         case 'recommended':
         default:
           // Simple recommendation metric: high rating, low distance
-          return (b.rating * 10 - b.distance) - (a.rating * 10 - a.distance);
+          return (b.rating * 10 - b.distanceKm) - (a.rating * 10 - a.distanceKm);
       }
     });
 
@@ -262,14 +262,14 @@ function ProviderListContent() {
                         <div className="flex items-center gap-1.5 text-gray-500 text-xs font-medium">
                           <FiCheckCircle className="w-3.5 h-3.5" /> Jobs
                         </div>
-                        <span className="text-sm font-semibold text-gray-900">{provider.jobsDone}+</span>
+                        <span className="text-sm font-semibold text-gray-900">{provider.jobs}+</span>
                       </div>
                       <div className="flex flex-col gap-1">
                         <div className="flex items-center gap-1.5 text-gray-500 text-xs font-medium">
                           <FiClock className="w-3.5 h-3.5" /> Avail
                         </div>
-                        <span className={`text-sm font-semibold ${provider.availability === 'Available now' ? 'text-green-600' : 'text-gray-900'}`}>
-                          {provider.availability}
+                        <span className={`text-sm font-semibold ${provider.available === 'Available now' ? 'text-green-600' : 'text-gray-900'}`}>
+                          {provider.available}
                         </span>
                       </div>
                     </div>

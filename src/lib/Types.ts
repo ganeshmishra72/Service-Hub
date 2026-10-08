@@ -18,6 +18,8 @@ export type LoginResponseData = {
     userId: string;
     role: Role;
     email: string;
+    firstName?: string;
+    lastName?: string;
     message: string | null;
 };
 

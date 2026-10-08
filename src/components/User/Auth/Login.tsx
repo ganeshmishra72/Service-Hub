@@ -51,13 +51,21 @@ const LoginForm = () => {
     onSubmit: (values) => {
       console.log("Login values:", values);
  
-      mutate(values, {
+      mutate(
+    {
+        email: values.email,
+        password: values.password,
+    },
+    {
         onSuccess: (data) => {
-          console.log("Login successful:", data);
-          router.replace("/");
-          router.refresh();
+            console.log("Login successful:", data);
+
+            router.replace("/home");
+            router.refresh();
         },
-      });
+    }
+    
+    );
     },
  
     validate: (values) => {

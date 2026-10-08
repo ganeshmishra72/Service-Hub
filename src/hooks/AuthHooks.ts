@@ -5,18 +5,23 @@ import { jwtDecode } from "jwt-decode";
 
 import { useAuthStore } from "@/store/AuthStore";
 import { LoginRequestData, LoginResponseData, RegisterRequestData } from "@/lib/Types";
-import { login, register } from "@/service/AuthService";
+import { login, logout, register } from "@/service/AuthService";
 
 type JwtPayload = {
     sub?: string;
     exp?: number;
     iat?: number;
-    [key: string]: any;
+    name?: string;
+    given_name?: string;
+    family_name?: string;
+    preferred_username?: string;
+    email?: string;
 };
 
 const useLogin = () => {
 
     const loginData = useAuthStore((state) => state.loginData);
+    const setUser = useAuthStore((state) => state.setUser);
 
     return useMutation({
 
@@ -25,22 +30,9 @@ const useLogin = () => {
 
         onSuccess: (response) => {
 
-            console.log("Full Response:", response);
+            const loginResponse = response.data;
+            const decoded = jwtDecode<JwtPayload>(loginResponse.accessToken);
 
-            // Your API response:
-            // response.data.data = actual LoginResponseData
-            const loginResponse: LoginResponseData = response.data;
-
-            console.log("Login Data:", loginResponse);
-
-            // Decode JWT
-            const decoded: JwtPayload = jwtDecode<JwtPayload>(
-                loginResponse.accessToken
-            );
-
-            console.log("Decoded JWT:", decoded);
-
-            // Store authentication data
             loginData({
                 accessToken: loginResponse.accessToken,
                 refreshToken: loginResponse.refreshToken,
@@ -51,14 +43,31 @@ const useLogin = () => {
                 message: loginResponse.message,
             });
 
+            setUser({
+                id: loginResponse.userId,
+                email: loginResponse.email,
+                role: loginResponse.role,
+                firstName: decoded.given_name ?? "",
+                lastName: decoded.family_name ?? "",
+                phoneNumber: "",
+                message: "",
+            });
+
             toast.success("Login Successful");
         },
 
         onError: (error) => {
 
-            console.error("Login Error:", error);
+            console.error("========== LOGIN ERROR ==========");
 
             if (axios.isAxiosError(error)) {
+
+                console.error("Status:", error.response?.status);
+                console.error("Response:", error.response?.data);
+                console.error("Request URL:", error.config?.url);
+                console.error("Base URL:", error.config?.baseURL);
+                console.error("Request Method:", error.config?.method);
+                console.error("Request Data:", error.config?.data);
 
                 const message =
                     error.response?.data?.message ||
@@ -69,8 +78,8 @@ const useLogin = () => {
 
             } else {
 
+                console.error(error);
                 toast.error("Something went wrong");
-
             }
         },
     });
@@ -114,5 +123,63 @@ const useRegister = () => {
     });
 };
 
+const useLogout = () => {
 
-export { useLogin, useRegister };
+    const logoutStore = useAuthStore(
+        (state) => state.logout
+    );
+
+    return useMutation({
+
+        mutationFn: (
+            refreshToken: string
+        ) =>
+            logout(refreshToken),
+
+        onSuccess: (response) => {
+
+            /**
+             * Clear Zustand authentication state
+             */
+            logoutStore();
+
+            toast.success(
+                response.message ||
+                "Logout Successful"
+            );
+        },
+
+        onError: (error) => {
+
+            console.error(
+                "Logout Error:",
+                error
+            );
+
+            /**
+             * Even if backend logout fails,
+             * clear local authentication state.
+             */
+            logoutStore();
+
+            if (axios.isAxiosError(error)) {
+
+                const message =
+                    error.response?.data?.message ||
+                    error.response?.data?.error ||
+                    "Logout failed";
+
+                toast.error(message);
+
+            } else {
+
+                toast.error(
+                    "Logout failed"
+                );
+            }
+        },
+    });
+};
+
+
+export { useLogin, useRegister, useLogout };

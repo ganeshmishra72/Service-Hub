@@ -2,6 +2,7 @@ import LoginForm from '@/components/User/Auth/Login'
 import React from 'react'
 
 const page = () => {
+  
   return (
    <LoginForm/>
   )

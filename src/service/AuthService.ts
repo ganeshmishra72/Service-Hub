@@ -24,6 +24,14 @@ export const register = async (
     return response.data;
 };
 
+
+export const refreshAccessToken = async (refreshToken: string):
+    Promise<APIResponse<LoginResponseData>> => {
+    const response = await apicall.post<APIResponse<LoginResponseData>>
+        ("/auth/accessToekn/refreshToken", null, { params: { refreshToken, }, }); return response.data;
+};
+
+
 export const logout = async (
     refreshToken: string
 ): Promise<APIResponse<null>> => {
@@ -67,3 +75,5 @@ export const resendVerificationEmail = async (
 
     return response.data;
 };
+
+// export const sendSmsOtp = async ( phone: string ): Promise<APIResponse<null>> => { const response = await apicall.post<APIResponse<null>>( "/auth/send/sms", null, { params: { phone, }, } ); return response.data; };

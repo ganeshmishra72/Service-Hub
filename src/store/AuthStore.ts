@@ -9,7 +9,7 @@ import type {
 
 export const useAuthStore = create<AuthService>()(
     persist(
-         (set) => ({
+        (set) => ({
             accessToken: null,
             refreshToken: null,
 
@@ -24,17 +24,19 @@ export const useAuthStore = create<AuthService>()(
             isAuthenticated: false,
 
             // Login response
-            loginData: (loginData: LoginResponseData) => {
+            loginData: (d: LoginResponseData) => {
+                const firstName = d.firstName ?? null;
+                const lastName = d.lastName ?? null;
                 set({
-                    accessToken: loginData.accessToken,
-                    refreshToken: loginData.refreshToken,
-
-                    userId: loginData.userId,
-                    email: loginData.email,
-                    role: loginData.role,
-
-                    expiresIn: loginData.expiresIn,
-
+                    accessToken: d.accessToken,
+                    refreshToken: d.refreshToken,
+                    userId: d.userId,
+                    email: d.email,
+                    role: d.role,
+                    firstName,
+                    lastName,
+                    fullName: `${firstName ?? ""} ${lastName ?? ""}`.trim() || null,
+                    expiresIn: d.expiresIn,
                     isAuthenticated: true,
                 });
             },

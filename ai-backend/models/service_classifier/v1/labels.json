@@ -1,0 +1,14 @@
+{
+  "0": "ac_dirty_filter",
+  "1": "ac_water_leak",
+  "2": "carpentry_broken_door",
+  "3": "cleaning_dirty_floor",
+  "4": "electrical_burned_socket",
+  "5": "electrical_damaged_socket",
+  "6": "electrical_exposed_wire",
+  "7": "electrical_overloaded_socket",
+  "8": "plumbing_blocked_drain",
+  "9": "plumbing_broken_pipe",
+  "10": "plumbing_pipe_leak",
+  "11": "plumbing_tap_leak"
+}

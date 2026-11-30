@@ -1,0 +1,22 @@
+category,problem,supported_by_cnn,supported_by_gemini,recommended_service,urgency,estimated_duration_minutes,skills_required
+PLUMBING,pipe_leak,YES,YES,PIPE_REPAIR,HIGH,45,pipe_fitting; leak_detection
+PLUMBING,tap_leak,YES,YES,TAP_REPAIR,LOW,30,faucet_replacement; washer_fitting
+PLUMBING,broken_pipe,YES,YES,PIPE_REPLACEMENT,EMERGENCY,90,pipe_cutting; soldering
+PLUMBING,blocked_drain,YES,YES,DRAIN_UNCLOGGING,MEDIUM,45,drain_snaking; plumbing
+ELECTRICAL,damaged_switch,NO (Vision Fallback),YES,GENERAL_REPAIR,MEDIUM,45,technician
+ELECTRICAL,damaged_socket,YES,YES,SOCKET_REPLACEMENT,HIGH,40,electrical_wiring; breaker_safety
+ELECTRICAL,exposed_wire,YES,YES,WIRING_INSULATION,EMERGENCY,60,rewiring; electrical_safety
+ELECTRICAL,broken_fan,NO (Vision Fallback),YES,GENERAL_REPAIR,MEDIUM,45,technician
+ELECTRICAL,broken_light,NO (Vision Fallback),YES,LIGHT_FIXTURE_REPLACEMENT,HIGH,45,fixture_replacement; electrical_safety
+AC,dirty_filter,YES,YES,AC_FILTER_CLEANING,LOW,30,ac_cleaning; filter_wash
+AC,water_leak,YES,YES,AC_DRAIN_SERVICING,MEDIUM,60,drainage_clearing; refrigerant_check
+AC,ice_formation,NO (Vision Fallback),YES,GENERAL_REPAIR,MEDIUM,45,technician
+AC,damaged_ac_unit,NO (Vision Fallback),YES,GENERAL_REPAIR,MEDIUM,45,technician
+CARPENTRY,broken_door,YES,YES,DOOR_CARPENTRY,MEDIUM,60,hinge_repair; woodworking
+CARPENTRY,broken_chair,NO (Vision Fallback),YES,GENERAL_REPAIR,MEDIUM,45,technician
+CARPENTRY,cabinet_damage,NO (Vision Fallback),YES,GENERAL_REPAIR,MEDIUM,45,technician
+CARPENTRY,furniture_damage,NO (Vision Fallback),YES,GENERAL_REPAIR,MEDIUM,45,technician
+CLEANING,dirty_floor,YES,YES,DEEP_FLOOR_CLEANING,LOW,60,floor_buffing; sanitization
+CLEANING,dirty_sofa,NO (Vision Fallback),YES,GENERAL_REPAIR,MEDIUM,45,technician
+CLEANING,dirty_bathroom,NO (Vision Fallback),YES,GENERAL_REPAIR,MEDIUM,45,technician
+CLEANING,stained_wall,NO (Vision Fallback),YES,WALL_REPAIR_AND_PAINTING,MEDIUM,60,wall_patching; plastering; painting

@@ -1,0 +1,33 @@
+# Service HUB — CNN Training Configuration
+
+model:
+  architecture: "mobilenet_v2"   # Lightweight, fast (3.5M params), ideal for microservices
+  pretrained: true
+  num_classes: 12
+  freeze_backbone: true          # Transfer learning: freeze convolutional feature extractor
+  dropout_rate: 0.3
+
+dataset:
+  train_dir: "training/dataset/train"
+  val_dir: "training/dataset/validation"
+  test_dir: "training/dataset/test"
+  image_size: 224
+  num_workers: 0                 # 0 on Windows avoids multiprocessing spawn overhead
+
+training:
+  batch_size: 16
+  num_epochs: 10
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  early_stopping_patience: 3     # Stop if val loss does not improve for 3 epochs
+  use_class_weights: true        # Mitigate class imbalance detected in Module 11
+  lr_scheduler:
+    factor: 0.5
+    patience: 2
+    min_lr: 0.00001
+
+output:
+  output_dir: "models/service_classifier/v1"
+  model_filename: "best_model.pth"
+  labels_filename: "labels.json"
+  history_filename: "training_history.json"

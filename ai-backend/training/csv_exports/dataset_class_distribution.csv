@@ -1,0 +1,13 @@
+class_index,full_class_name,category,problem_class,train_count,validation_count,test_count,total_count,balance_status,recommended_service,urgency,estimated_duration_minutes,skills_required
+0,ac_dirty_filter,AC,dirty_filter,28,6,6,40,Balanced,AC_FILTER_CLEANING,LOW,30,ac_cleaning; filter_wash
+1,ac_water_leak,AC,water_leak,28,6,6,40,Balanced,AC_DRAIN_SERVICING,MEDIUM,60,drainage_clearing; refrigerant_check
+2,carpentry_broken_door,CARPENTRY,broken_door,28,6,6,40,Balanced,DOOR_CARPENTRY,MEDIUM,60,hinge_repair; woodworking
+3,cleaning_dirty_floor,CLEANING,dirty_floor,28,6,6,40,Balanced,DEEP_FLOOR_CLEANING,LOW,60,floor_buffing; sanitization
+4,electrical_burned_socket,ELECTRICAL,burned_socket,28,6,6,40,Balanced,EMERGENCY_ELECTRICAL_REPAIR,EMERGENCY,60,panel_inspection; socket_replacement
+5,electrical_damaged_socket,ELECTRICAL,damaged_socket,28,6,6,40,Balanced,SOCKET_REPLACEMENT,HIGH,40,electrical_wiring; breaker_safety
+6,electrical_exposed_wire,ELECTRICAL,exposed_wire,28,6,6,40,Balanced,WIRING_INSULATION,EMERGENCY,60,rewiring; electrical_safety
+7,electrical_overloaded_socket,ELECTRICAL,overloaded_socket,28,6,6,40,Balanced,CIRCUIT_INSPECTION,HIGH,45,load_balancing; breaker_testing
+8,plumbing_blocked_drain,PLUMBING,blocked_drain,28,6,6,40,Balanced,DRAIN_UNCLOGGING,MEDIUM,45,drain_snaking; plumbing
+9,plumbing_broken_pipe,PLUMBING,broken_pipe,28,6,6,40,Balanced,PIPE_REPLACEMENT,EMERGENCY,90,pipe_cutting; soldering
+10,plumbing_pipe_leak,PLUMBING,pipe_leak,28,6,6,40,Balanced,PIPE_REPAIR,HIGH,45,pipe_fitting; leak_detection
+11,plumbing_tap_leak,PLUMBING,tap_leak,28,6,6,40,Balanced,TAP_REPAIR,LOW,30,faucet_replacement; washer_fitting

@@ -3,6 +3,8 @@
 
 import React, { useState, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
+import { useQueries } from "@tanstack/react-query";
+import toast from "react-hot-toast";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -26,6 +28,9 @@ import {
   FiClock,
   FiShield,
 } from "react-icons/fi";
+import { useAdminBookings } from "@/hooks/AdminHooks";
+import { getBookingHistory } from "@/service/BookingService";
+import type { BookingResponse } from "@/types/booking";
 
 export type CancelledBy = "CUSTOMER" | "PROVIDER" | "ADMIN" | "SYSTEM";
 export type RefundStatus = "PENDING" | "PROCESSED" | "FAILED" | "NOT_APPLICABLE";
@@ -52,254 +57,6 @@ export interface Cancellation {
   policyApplied: string;
 }
 
-const CANCELLATIONS_DATA: Cancellation[] = [
-  {
-    id: "CXL-1042",
-    bookingId: "BK-8935",
-    customerName: "Nitin Saxena",
-    customerPhone: "+91 98118 76543",
-    providerName: "Priya Salvi",
-    providerPhone: "+91 98200 11223",
-    serviceName: "2 Ceiling Fans Installation",
-    category: "Electrical",
-    city: "Mumbai",
-    cancelledBy: "CUSTOMER",
-    reason: "Rescheduled to next week due to sudden office travel",
-    cancellationTime: "Today, 08:55 AM",
-    amount: 598,
-    refundAmount: 598,
-    refundStatus: "PROCESSED",
-    refundProcessedAt: "Today, 09:10 AM",
-    penaltyCharged: false,
-    penaltyAmount: 0,
-    policyApplied: "Free Cancellation (> 2 hrs prior to scheduled slot)",
-  },
-  {
-    id: "CXL-1041",
-    bookingId: "BK-8915",
-    customerName: "Preethi Krishnan",
-    customerPhone: "+91 94443 21098",
-    providerName: null,
-    serviceName: "Exterior House Painting 3BHK",
-    category: "Painting",
-    city: "Hyderabad",
-    cancelledBy: "ADMIN",
-    reason: "Provider team unavailable during festival week — admin initiated cancel",
-    cancellationTime: "06 Oct, 08:30 AM",
-    amount: 17500,
-    refundAmount: 17500,
-    refundStatus: "PROCESSED",
-    refundProcessedAt: "06 Oct, 11:00 AM",
-    penaltyCharged: false,
-    penaltyAmount: 0,
-    policyApplied: "Platform Operational Guarantee (100% Full Refund + ₹500 credit)",
-  },
-  {
-    id: "CXL-1040",
-    bookingId: "BK-8908",
-    customerName: "Sanjay Mehta",
-    customerPhone: "+91 98221 44556",
-    providerName: "Arun Pillai",
-    providerPhone: "+91 99112 88776",
-    serviceName: "Bathroom Tiles Waterproofing",
-    category: "Plumbing",
-    city: "Bengaluru",
-    cancelledBy: "CUSTOMER",
-    reason: "Found a local contractor with lower quote",
-    cancellationTime: "05 Oct, 11:20 AM",
-    amount: 4500,
-    refundAmount: 4500,
-    refundStatus: "PROCESSED",
-    refundProcessedAt: "05 Oct, 12:40 PM",
-    penaltyCharged: false,
-    penaltyAmount: 0,
-    policyApplied: "Standard 24h Prior Window Free Cancellation",
-  },
-  {
-    id: "CXL-1039",
-    bookingId: "BK-8900",
-    customerName: "Deepika Joshi",
-    customerPhone: "+91 97665 11223",
-    providerName: "Manoj Tiwari",
-    providerPhone: "+91 98450 33445",
-    serviceName: "AC Gas Refill & Cleaning",
-    category: "AC & HVAC",
-    city: "Pune",
-    cancelledBy: "PROVIDER",
-    reason: "Vehicle breakdown near Hinjewadi — unable to reach location within SLA",
-    cancellationTime: "05 Oct, 09:45 AM",
-    amount: 1200,
-    refundAmount: 1200,
-    refundStatus: "PROCESSED",
-    refundProcessedAt: "05 Oct, 10:15 AM",
-    penaltyCharged: true,
-    penaltyAmount: 120,
-    policyApplied: "Partner SLA Breach Penalty (10% partner penalty to customer wallet)",
-  },
-  {
-    id: "CXL-1038",
-    bookingId: "BK-8895",
-    customerName: "Arjun Nambiar",
-    customerPhone: "+91 98102 99887",
-    providerName: null,
-    serviceName: "5BHK Deep Cleaning",
-    category: "Cleaning",
-    city: "Gurugram",
-    cancelledBy: "SYSTEM",
-    reason: "Provider unresponsive — auto-timeout after 45 minutes",
-    cancellationTime: "04 Oct, 03:10 PM",
-    amount: 6999,
-    refundAmount: 6999,
-    refundStatus: "PROCESSED",
-    refundProcessedAt: "04 Oct, 03:40 PM",
-    penaltyCharged: false,
-    penaltyAmount: 0,
-    policyApplied: "System Auto-Match Timeout Refund Policy",
-  },
-  {
-    id: "CXL-1037",
-    bookingId: "BK-8890",
-    customerName: "Lakshmi Subramaniam",
-    customerPhone: "+91 99002 33445",
-    providerName: "Hari Prasad",
-    providerPhone: "+91 98112 77665",
-    serviceName: "RO Water Purifier Annual AMC",
-    category: "RO & Water Purifier",
-    city: "Bengaluru",
-    cancelledBy: "CUSTOMER",
-    reason: "Budget constraint — postponed to next month",
-    cancellationTime: "04 Oct, 10:30 AM",
-    amount: 2800,
-    refundAmount: 2800,
-    refundStatus: "PENDING",
-    refundProcessedAt: null,
-    penaltyCharged: false,
-    penaltyAmount: 0,
-    policyApplied: "Standard Refund Queue (Estimated clearance: 24h)",
-  },
-  {
-    id: "CXL-1036",
-    bookingId: "BK-8882",
-    customerName: "Vivek Sharma",
-    customerPhone: "+91 98200 44332",
-    providerName: "Rajan Nair",
-    providerPhone: "+91 99201 55667",
-    serviceName: "Washing Machine Drum Bearing",
-    category: "Appliance Repair",
-    city: "Mumbai",
-    cancelledBy: "PROVIDER",
-    reason: "Spare part not available — notified customer for reschedule",
-    cancellationTime: "03 Oct, 02:00 PM",
-    amount: 1800,
-    refundAmount: 1800,
-    refundStatus: "PENDING",
-    refundProcessedAt: null,
-    penaltyCharged: false,
-    penaltyAmount: 0,
-    policyApplied: "Part Unavailability Partner Waiver",
-  },
-  {
-    id: "CXL-1035",
-    bookingId: "BK-8875",
-    customerName: "Poornima Iyer",
-    customerPhone: "+91 98234 66778",
-    providerName: null,
-    serviceName: "Carpenter Modular Kitchen",
-    category: "Carpentry",
-    city: "Pune",
-    cancelledBy: "CUSTOMER",
-    reason: "Changed interior designer — project cancelled",
-    cancellationTime: "03 Oct, 11:10 AM",
-    amount: 45000,
-    refundAmount: 44010,
-    refundStatus: "PROCESSED",
-    refundProcessedAt: "04 Oct, 09:00 AM",
-    penaltyCharged: true,
-    penaltyAmount: 990,
-    policyApplied: "Late Cancellation Retainer Deduction (₹990 architect pre-visit charge)",
-  },
-  {
-    id: "CXL-1034",
-    bookingId: "BK-8868",
-    customerName: "Tarun Bajaj",
-    customerPhone: "+91 98111 22334",
-    providerName: "Suresh Chandra",
-    serviceName: "Cockroach & Rodent Control",
-    category: "Pest Control",
-    city: "Gurugram",
-    cancelledBy: "CUSTOMER",
-    reason: "Travel emergency — booked from airport, had to cancel immediately",
-    cancellationTime: "02 Oct, 07:40 AM",
-    amount: 999,
-    refundAmount: 999,
-    refundStatus: "PROCESSED",
-    refundProcessedAt: "02 Oct, 08:00 AM",
-    penaltyCharged: false,
-    penaltyAmount: 0,
-    policyApplied: "Instant Cancellation Grace Period (within 15m of booking)",
-  },
-  {
-    id: "CXL-1033",
-    bookingId: "BK-8860",
-    customerName: "Ashok Pillai",
-    customerPhone: "+91 98450 11223",
-    providerName: "Ramesh Shetty",
-    serviceName: "Electrical Short Circuit Diagnosis",
-    category: "Electrical",
-    city: "Bengaluru",
-    cancelledBy: "ADMIN",
-    reason: "Fraud detection — duplicate booking flagged by fraud engine",
-    cancellationTime: "01 Oct, 04:20 PM",
-    amount: 750,
-    refundAmount: 750,
-    refundStatus: "FAILED",
-    refundProcessedAt: null,
-    penaltyCharged: false,
-    penaltyAmount: 0,
-    policyApplied: "Bank Gateway Rejection — Manual Inter-Bank NEFT Required",
-  },
-  {
-    id: "CXL-1032",
-    bookingId: "BK-8851",
-    customerName: "Meera Krishnamurthy",
-    customerPhone: "+91 98201 99887",
-    providerName: "Prakash Bhat",
-    serviceName: "2BHK Painting Interior",
-    category: "Painting",
-    city: "Mumbai",
-    cancelledBy: "PROVIDER",
-    reason: "Area not serviceable today due to local protests and road closure",
-    cancellationTime: "01 Oct, 01:15 PM",
-    amount: 12500,
-    refundAmount: 12500,
-    refundStatus: "PENDING",
-    refundProcessedAt: null,
-    penaltyCharged: true,
-    penaltyAmount: 250,
-    policyApplied: "Force Majeure Partner Policy",
-  },
-  {
-    id: "CXL-1031",
-    bookingId: "BK-8844",
-    customerName: "Anand Krishnan",
-    customerPhone: "+91 98440 22331",
-    providerName: null,
-    serviceName: "Solar Water Heater Repair",
-    category: "Appliance Repair",
-    city: "Hyderabad",
-    cancelledBy: "SYSTEM",
-    reason: "Payment verification failed — transaction declined by bank",
-    cancellationTime: "30 Sep, 09:55 AM",
-    amount: 3200,
-    refundAmount: 0,
-    refundStatus: "NOT_APPLICABLE",
-    refundProcessedAt: null,
-    penaltyCharged: false,
-    penaltyAmount: 0,
-    policyApplied: "Non-Settled Transaction (Zero debit occurred)",
-  },
-];
-
 const CANCELLED_BY_CONFIG: Record<CancelledBy, { label: string; color: string; bg: string }> = {
   CUSTOMER: { label: "Customer", color: "text-indigo-700 dark:text-indigo-300", bg: "bg-indigo-100 dark:bg-indigo-500/20" },
   PROVIDER: { label: "Provider", color: "text-amber-700 dark:text-amber-300", bg: "bg-amber-100 dark:bg-amber-500/20" },
@@ -314,18 +71,84 @@ const REFUND_CONFIG: Record<RefundStatus, { label: string; color: string }> = {
   NOT_APPLICABLE: { label: "N/A", color: "bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-neutral-400" },
 };
 
-const REASON_BREAKDOWN = [
-  { reason: "Customer Schedule / Travel Emergency", count: 4, percent: 33, color: "bg-indigo-500" },
-  { reason: "Partner Unavailable / Vehicle Breakdown", count: 3, percent: 25, color: "bg-amber-500" },
-  { reason: "Found Alternative Local Technician", count: 2, percent: 17, color: "bg-violet-500" },
-  { reason: "System Timeout / Bank Gateway Decline", count: 2, percent: 17, color: "bg-slate-500" },
-  { reason: "Fraud / Policy Violation Flag", count: 1, percent: 8, color: "bg-rose-500" },
-];
-
 const PAGE_SIZE = 8;
 
+const TERMINAL_STATUSES = new Set(["CANCELLED", "REJECTED", "FAILED"]);
+
+const BAR_COLORS = ["bg-indigo-500", "bg-amber-500", "bg-violet-500", "bg-slate-500", "bg-rose-500"];
+
+/** cancelledBy follows backend ownership rules: only customers cancel, only providers reject. */
+function cancelledByFor(status: string): CancelledBy {
+  if (status === "REJECTED") return "PROVIDER";
+  if (status === "FAILED") return "SYSTEM";
+  return "CUSTOMER";
+}
+
+function formatDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return `${d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}, ${d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
+}
+
+function toCancellation(b: BookingResponse, reason: string): Cancellation {
+  const amount = b.finalPrice ?? b.estimatedPrice ?? 0;
+  return {
+    id: `CXL-${b.id.slice(0, 8).toUpperCase()}`,
+    bookingId: b.id.slice(0, 8).toUpperCase(),
+    customerName: `Customer ${b.customerId.slice(0, 8)}`,
+    customerPhone: "—",
+    providerName: b.providerId ? `Provider ${b.providerId.slice(0, 8)}` : null,
+    serviceName: `Service ${b.serviceId.slice(0, 8)}`,
+    category: "—",
+    city: "—",
+    cancelledBy: cancelledByFor(b.status),
+    reason,
+    cancellationTime: formatDateTime(b.updatedAt),
+    amount,
+    refundAmount: 0,
+    // No payment service exists: refunds are unsupported, never pending.
+    refundStatus: "NOT_APPLICABLE",
+    refundProcessedAt: null,
+    penaltyCharged: false,
+    penaltyAmount: 0,
+    policyApplied: "—",
+  };
+}
+
 export default function CancellationManagement() {
-  const [cancellations, setCancellations] = useState<Cancellation[]>(CANCELLATIONS_DATA);
+  const adminBookingsQuery = useAdminBookings();
+  const allBookings = useMemo(() => adminBookingsQuery.data ?? [], [adminBookingsQuery.data]);
+  const cancelledBookings = useMemo(
+    () => allBookings.filter((b) => TERMINAL_STATUSES.has(b.status)),
+    [allBookings]
+  );
+
+  // Real cancellation reasons come from each booking's status-history notes.
+  const historyQueries = useQueries({
+    queries: cancelledBookings.map((b) => ({
+      queryKey: ["bookings", b.id, "history"],
+      queryFn: () => getBookingHistory(b.id),
+      retry: 1 as const,
+      staleTime: 60_000,
+    })),
+  });
+
+  const reasonsByBookingId = useMemo(() => {
+    const map = new Map<string, string>();
+    cancelledBookings.forEach((b, i) => {
+      const history = historyQueries[i]?.data ?? [];
+      const terminal = [...history].reverse().find((h) => TERMINAL_STATUSES.has(h.newStatus));
+      const note = (terminal ?? [...history].reverse()[0])?.note?.trim();
+      map.set(b.id, note || "Reason not recorded");
+    });
+    return map;
+  }, [cancelledBookings, historyQueries]);
+
+  const cancellations = useMemo<Cancellation[]>(
+    () => cancelledBookings.map((b) => toCancellation(b, reasonsByBookingId.get(b.id) ?? "Reason not recorded")),
+    [cancelledBookings, reasonsByBookingId]
+  );
+
   const [cancelledByFilter, setCancelledByFilter] = useState<string>("ALL");
   const [refundFilter, setRefundFilter] = useState<string>("ALL");
   const [search, setSearch] = useState("");
@@ -350,52 +173,47 @@ export default function CancellationManagement() {
   const totalPages = Math.ceil(filtered.length / PAGE_SIZE) || 1;
 
   // Analytics Metrics
-  const total = cancellations.length;
+  const total = allBookings.length;
   const customerCancellations = cancellations.filter((c) => c.cancelledBy === "CUSTOMER").length;
   const providerCancellations = cancellations.filter((c) => c.cancelledBy === "PROVIDER").length;
   const adminCancellations = cancellations.filter((c) => c.cancelledBy === "ADMIN").length;
   const systemCancellations = cancellations.filter((c) => c.cancelledBy === "SYSTEM").length;
 
-  const customerPct = Math.round((customerCancellations / total) * 100);
-  const providerPct = Math.round((providerCancellations / total) * 100);
-  const adminPct = Math.round((adminCancellations / total) * 100);
+  const pct = (n: number) => (cancellations.length > 0 ? Math.round((n / cancellations.length) * 100) : 0);
+  const customerPct = pct(customerCancellations);
+  const providerPct = pct(providerCancellations);
+  const adminPct = pct(adminCancellations);
   const systemPct = 100 - customerPct - providerPct - adminPct;
 
-  const pendingRefunds = cancellations.filter((c) => c.refundStatus === "PENDING");
-  const pendingAmount = pendingRefunds.reduce((sum, c) => sum + c.refundAmount, 0);
+  const cancellationRate = total > 0 ? ((cancellations.length / total) * 100).toFixed(1) : "0.0";
 
-  // Process a refund
-  const handleProcessRefund = (id: string) => {
-    setCancellations((prev) =>
-      prev.map((c) =>
-        c.id === id
-          ? {
-              ...c,
-              refundStatus: "PROCESSED" as RefundStatus,
-              refundProcessedAt: "Just now (Admin override)",
-            }
-          : c
-      )
-    );
-    if (selectedCancellation?.id === id) {
-      setSelectedCancellation((prev) =>
-        prev ? { ...prev, refundStatus: "PROCESSED", refundProcessedAt: "Just now" } : null
-      );
-    }
+  // No payment service exists: nothing can be pending or processed.
+  const pendingRefunds: Cancellation[] = [];
+  const pendingAmount = 0;
+
+  const reasonBreakdown = useMemo(() => {
+    const counts = new Map<string, number>();
+    cancellations.forEach((c) => {
+      counts.set(c.reason, (counts.get(c.reason) ?? 0) + 1);
+    });
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5)
+      .map(([reason, count], i) => ({
+        reason,
+        count,
+        percent: cancellations.length > 0 ? Math.round((count / cancellations.length) * 100) : 0,
+        color: BAR_COLORS[i % BAR_COLORS.length],
+      }));
+  }, [cancellations]);
+
+  // Refunds are unsupported: no payment service or refund endpoint exists.
+  const handleProcessRefund = (_id: string) => {
+    toast.error("Refunds are not supported: no payment service is configured.");
   };
 
   const handleProcessAllPending = () => {
-    setCancellations((prev) =>
-      prev.map((c) =>
-        c.refundStatus === "PENDING"
-          ? {
-              ...c,
-              refundStatus: "PROCESSED" as RefundStatus,
-              refundProcessedAt: "Today (Batch clearance)",
-            }
-          : c
-      )
-    );
+    toast.error("Refunds are not supported: no payment service is configured.");
   };
 
   const conicGradient = `conic-gradient(
@@ -419,6 +237,10 @@ export default function CancellationManagement() {
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
             Cancellation Management & Analytics
           </h1>
+          <p className="mt-1 max-w-2xl text-xs text-slate-500 dark:text-neutral-400">
+            Live cancelled, rejected, and failed bookings. Cancellation reasons come from each
+            booking&apos;s status history. Refunds are unsupported: no payment service is configured.
+          </p>
         </div>
 
         {pendingRefunds.length > 0 && (
@@ -431,13 +253,27 @@ export default function CancellationManagement() {
         )}
       </div>
 
+      {adminBookingsQuery.isLoading && (
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500 dark:border-white/10 dark:bg-neutral-900" aria-label="Loading cancellations">
+          Loading cancellation records...
+        </div>
+      )}
+      {adminBookingsQuery.isError && (
+        <div className="rounded-2xl border border-rose-200 bg-rose-50 p-5 text-sm text-rose-700 dark:border-rose-500/20 dark:bg-rose-950/20 dark:text-rose-300">
+          <p className="font-bold">Could not load cancellations.</p>
+          <button onClick={() => adminBookingsQuery.refetch()} className="mt-3 rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white">
+            Try again
+          </button>
+        </div>
+      )}
+
       {/* KPI Analytics Cards */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[
           {
             label: "Cancellation Rate",
-            value: "5.3%",
-            sub: "Target SLA < 7.5%",
+            value: `${cancellationRate}%`,
+            sub: `${cancellations.length} of ${total} bookings cancelled`,
             icon: FiTrendingDown,
             color: "from-emerald-500 to-teal-600",
             shadow: "shadow-emerald-500/20",
@@ -461,7 +297,7 @@ export default function CancellationManagement() {
           {
             label: "Pending Refund Escrow",
             value: `₹${pendingAmount.toLocaleString("en-IN")}`,
-            sub: `${pendingRefunds.length} queue orders to settle`,
+            sub: "Refunds unsupported: no payment service",
             icon: FiDollarSign,
             color: "from-rose-500 to-pink-600",
             shadow: "shadow-rose-500/20",
@@ -494,11 +330,11 @@ export default function CancellationManagement() {
                   Top Cancellation Reasons Analysis
                 </h3>
               </div>
-              <span className="text-xs text-slate-400">Past 30 Days</span>
+              <span className="text-xs text-slate-400">All recorded cancellations</span>
             </div>
 
             <div className="space-y-3.5">
-              {REASON_BREAKDOWN.map((item) => (
+              {reasonBreakdown.map((item) => (
                 <div key={item.reason} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-slate-800 dark:text-neutral-200">{item.reason}</span>

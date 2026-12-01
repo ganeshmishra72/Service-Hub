@@ -28,6 +28,16 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import ProviderLayout from "./Layout";
+import { useAcceptBooking, useProviderBookings, useRejectBooking } from "@/hooks/BookingHooks";
+import { useMyProviderProfile } from "@/hooks/ProviderHooks";
+import {
+  useProviderMatchingAvailability,
+  useUpdateProviderMatchingAvailability,
+} from "@/hooks/MatchingHooks";
+import { useProviderRating } from "@/hooks/ReviewHooks";
+import type { BookingResponse } from "@/types/booking";
+import axios from "axios";
+import toast from "react-hot-toast";
 
 interface ProviderDashboardProps {
   providerName?: string;
@@ -50,64 +60,6 @@ interface JobRequest {
   icon: IconType;
 }
 
-const STATS: StatItem[] = [
-  {
-    label: "Today's Jobs",
-    value: "4",
-    hint: "1 remaining",
-    icon: FiBriefcase,
-    accent: "from-indigo-500 to-violet-600 shadow-indigo-500/30",
-  },
-  {
-    label: "Completed",
-    value: "3",
-    hint: "On schedule",
-    icon: FiCheckCircle,
-    accent: "from-emerald-500 to-teal-600 shadow-emerald-500/30",
-  },
-  {
-    label: "Today's Earnings",
-    value: "₹1,850",
-    hint: "+12% vs yesterday",
-    icon: FiDollarSign,
-    accent: "from-amber-500 to-orange-600 shadow-amber-500/30",
-  },
-  {
-    label: "Rating",
-    value: "4.8",
-    hint: "Top rated provider",
-    icon: FiStar,
-    accent: "from-rose-500 to-pink-600 shadow-rose-500/30",
-  },
-];
-
-const INITIAL_REQUESTS: JobRequest[] = [
-  {
-    id: "req-1",
-    title: "Plumbing",
-    category: "General plumbing work",
-    distance: "1.2 km",
-    posted: "2 min ago",
-    icon: FiDroplet,
-  },
-  {
-    id: "req-2",
-    title: "Tap Repair",
-    category: "Kitchen & bathroom fittings",
-    distance: "2.1 km",
-    posted: "7 min ago",
-    icon: FiTool,
-  },
-  {
-    id: "req-3",
-    title: "Leakage Repair",
-    category: "Pipe & ceiling leakage",
-    distance: "3.4 km",
-    posted: "15 min ago",
-    icon: FiDroplet,
-  },
-];
-
 const containerVariants: Variants = {
   hidden: { opacity: 0 },
   show: { opacity: 1, transition: { staggerChildren: 0.07 } },
@@ -126,28 +78,148 @@ function getGreeting(): { text: string; icon: IconType } {
 }
 
 export default function ProviderDashboard({
-  providerName = "Rahul",
+  providerName,
 }: ProviderDashboardProps) {
-  const [online, setOnline] = useState<boolean>(true);
-  const [requests, setRequests] = useState<JobRequest[]>(INITIAL_REQUESTS);
+  const bookingsQuery = useProviderBookings();
+  const profileQuery = useMyProviderProfile();
+  const availabilityQuery = useProviderMatchingAvailability();
+  const availabilityMutation = useUpdateProviderMatchingAvailability();
+  const acceptMutation = useAcceptBooking();
+  const rejectMutation = useRejectBooking();
+
+  const profile = profileQuery.data ?? null;
+  const displayName =
+    providerName ??
+    (profile ? `${profile.firstName} ${profile.lastName}`.trim() : null) ??
+    "Provider";
+  const online = availabilityQuery.data?.isOnline ?? false;
+  const ratingQuery = useProviderRating(profile?.id ?? null);
+
+  const ACTIONABLE = useMemo(
+    () => new Set(["REQUESTED", "MATCHING", "PROVIDER_ASSIGNED"]),
+    []
+  );
+  const myBookings = useMemo(() => bookingsQuery.data ?? [], [bookingsQuery.data]);
+  const requests = useMemo(
+    () => myBookings.filter((b) => ACTIONABLE.has(b.status)),
+    [myBookings, ACTIONABLE]
+  );
+  const assigned = useMemo(
+    () => myBookings.filter((b) => !ACTIONABLE.has(b.status)),
+    [myBookings, ACTIONABLE]
+  );
+
+  const todayStart = useMemo(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  }, []);
+  const todaysJobs = useMemo(
+    () => assigned.filter((b) => new Date(b.scheduledAt).getTime() >= todayStart),
+    [assigned, todayStart]
+  );
+  const completedList = useMemo(
+    () => assigned.filter((b) => b.status === "COMPLETED"),
+    [assigned]
+  );
+  const todaysEarnings = useMemo(
+    () =>
+      completedList
+        .filter((b) => new Date(b.updatedAt).getTime() >= todayStart)
+        .reduce((s, b) => s + (b.finalPrice ?? b.estimatedPrice ?? 0), 0),
+    [completedList, todayStart]
+  );
+  const averageRating = ratingQuery.data?.averageRating ?? 0;
+  const totalReviews = ratingQuery.data?.totalReviews ?? 0;
+
+  const stats: StatItem[] = [
+    {
+      label: "Today's Jobs",
+      value: String(todaysJobs.length),
+      hint: "Scheduled for today",
+      icon: FiBriefcase,
+      accent: "from-indigo-500 to-violet-600 shadow-indigo-500/30",
+    },
+    {
+      label: "Completed",
+      value: String(completedList.length),
+      hint: "Finished services",
+      icon: FiCheckCircle,
+      accent: "from-emerald-500 to-teal-600 shadow-emerald-500/30",
+    },
+    {
+      label: "Today's Recorded",
+      value: `₹${todaysEarnings.toLocaleString("en-IN")}`,
+      hint: "Booking prices, not payouts",
+      icon: FiDollarSign,
+      accent: "from-amber-500 to-orange-600 shadow-amber-500/30",
+    },
+    {
+      label: "Rating",
+      value: totalReviews > 0 ? averageRating.toFixed(1) : "New",
+      hint: totalReviews > 0 ? `${totalReviews} review(s)` : "No reviews yet",
+      icon: FiStar,
+      accent: "from-rose-500 to-pink-600 shadow-rose-500/30",
+    },
+  ];
+
   const [pendingId, setPendingId] = useState<string | null>(null);
 
   const greeting = useMemo(() => getGreeting(), []);
   const GreetingIcon = greeting.icon;
 
-  const completed = 3;
-  const total = 4;
-  const progress = Math.round((completed / total) * 100);
+  const total = assigned.length;
+  const doneCount = completedList.length;
+  const progress = total > 0 ? Math.round((doneCount / total) * 100) : 0;
   const radius = 54;
   const circumference = 2 * Math.PI * radius;
 
-  const handleRespond = (id: string, _action: "accept" | "decline"): void => {
+  const backendError = (error: unknown, fallback: string): string =>
+    axios.isAxiosError(error)
+      ? ((error.response?.data as { message?: string } | undefined)?.message || fallback)
+      : fallback;
+
+  const handleToggleOnline = (): void => {
+    if (availabilityMutation.isPending) return;
+    const next = !online;
+    availabilityMutation.mutate(
+      { online: next, available: next },
+      {
+        onSuccess: () => toast.success(next ? "You are online" : "You are offline"),
+        onError: (error) => toast.error(backendError(error, "Could not update status")),
+      }
+    );
+  };
+
+  const handleRespond = (booking: BookingResponse, action: "accept" | "decline"): void => {
     if (pendingId) return;
-    setPendingId(id);
-    window.setTimeout(() => {
-      setRequests((prev) => prev.filter((req) => req.id !== id));
-      setPendingId(null);
-    }, 700);
+    setPendingId(booking.id);
+    const settled = () => setPendingId(null);
+    if (action === "accept") {
+      acceptMutation.mutate(booking.id, {
+        onSuccess: () => {
+          toast.success("Booking accepted");
+          settled();
+        },
+        onError: (error) => {
+          toast.error(backendError(error, "Could not accept booking"));
+          settled();
+        },
+      });
+    } else {
+      rejectMutation.mutate(
+        { id: booking.id },
+        {
+          onSuccess: () => {
+            toast.success("Booking rejected");
+            settled();
+          },
+          onError: (error) => {
+            toast.error(backendError(error, "Could not reject booking"));
+            settled();
+          },
+        }
+      );
+    }
   };
 
   return (
@@ -176,7 +248,7 @@ export default function ProviderDashboard({
             <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">
               {greeting.text},{" "}
               <span className="bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent dark:from-indigo-400 dark:to-violet-400">
-                {providerName}
+                {displayName}
               </span>
             </h1>
           </div>
@@ -186,7 +258,8 @@ export default function ProviderDashboard({
             role="switch"
             aria-checked={online}
             aria-label={online ? "Go offline" : "Go online"}
-            onClick={() => setOnline((prev) => !prev)}
+            onClick={handleToggleOnline}
+            disabled={availabilityMutation.isPending}
             whileHover={{ scale: 1.02 }}
             whileTap={{ scale: 0.97 }}
             className={`group flex min-h-12 items-center gap-3 self-start rounded-full border px-4 py-2 text-sm font-semibold outline-none transition-colors focus-visible:ring-2 focus-visible:ring-indigo-500 focus-visible:ring-offset-2 sm:self-auto dark:focus-visible:ring-offset-neutral-900 ${
@@ -231,7 +304,7 @@ export default function ProviderDashboard({
         aria-label="Today's summary"
         className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 lg:gap-6"
       >
-        {STATS.map((stat) => {
+        {stats.map((stat) => {
           const Icon = stat.icon;
           return (
             <motion.div
@@ -303,9 +376,23 @@ export default function ProviderDashboard({
             >
               <ul className="divide-y divide-slate-200/70 dark:divide-white/10">
                 <AnimatePresence initial={false} mode="popLayout">
+                  {bookingsQuery.isLoading && (
+                    <li className="p-6 text-center text-sm text-slate-500">
+                      Loading requests...
+                    </li>
+                  )}
+                  {bookingsQuery.isError && (
+                    <li className="p-6 text-center">
+                      <p className="text-sm font-semibold text-rose-600">Could not load requests.</p>
+                      <button onClick={() => bookingsQuery.refetch()} className="mt-2 text-xs font-bold text-indigo-600 underline">
+                        Try again
+                      </button>
+                    </li>
+                  )}
                   {requests.map((req) => {
-                    const Icon = req.icon;
                     const busy = pendingId === req.id;
+                    const assignedToMe = !!profile?.id && req.providerId === profile.id;
+                    const scheduled = new Date(req.scheduledAt);
                     return (
                       <motion.li
                         key={req.id}
@@ -317,41 +404,45 @@ export default function ProviderDashboard({
                       >
                         <div className="flex flex-1 items-center gap-4">
                           <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600 ring-1 ring-indigo-100 dark:bg-indigo-500/10 dark:text-indigo-300 dark:ring-indigo-400/20">
-                            <Icon className="h-5 w-5" />
+                            <FiTool className="h-5 w-5" />
                           </span>
                           <div className="min-w-0 space-y-1">
                             <p className="truncate text-base font-semibold">
-                              {req.title}
+                              {req.problemDescription?.slice(0, 48) || "Service request"}
                             </p>
                             <p className="truncate text-sm text-slate-500 dark:text-neutral-400">
-                              {req.category}
+                              Status: {req.status.replaceAll("_", " ")}
                             </p>
                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-neutral-400">
                               <span className="flex items-center gap-1">
                                 <FiMapPin className="h-3.5 w-3.5 text-indigo-500" />
-                                {req.distance}
+                                Address {req.addressId.slice(0, 8)}
                               </span>
                               <span className="flex items-center gap-1">
                                 <FiClock className="h-3.5 w-3.5" />
-                                {req.posted}
+                                {Number.isNaN(scheduled.getTime())
+                                  ? "—"
+                                  : scheduled.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
                               </span>
                             </div>
                           </div>
                         </div>
 
                         <div className="flex items-center gap-2 sm:shrink-0">
+                          {assignedToMe && (
                           <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
                             <Button
                               variant="outline"
                               disabled={busy || !online}
-                              onClick={() => handleRespond(req.id, "decline")}
-                              aria-label={`Decline ${req.title}`}
+                              onClick={() => handleRespond(req, "decline")}
+                              aria-label={`Decline booking ${req.id.slice(0, 8)}`}
                               className="h-11 gap-1.5 rounded-xl border-slate-200 px-4 hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 dark:border-white/10 dark:hover:border-rose-400/30 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
                             >
                               <FiX className="h-4 w-4" />
                               Decline
                             </Button>
                           </motion.div>
+                          )}
                           <motion.div
                             whileHover={{ scale: 1.03 }}
                             whileTap={{ scale: 0.97 }}
@@ -359,8 +450,8 @@ export default function ProviderDashboard({
                           >
                             <Button
                               disabled={busy || !online}
-                              onClick={() => handleRespond(req.id, "accept")}
-                              aria-label={`Accept ${req.title}`}
+                              onClick={() => handleRespond(req, "accept")}
+                              aria-label={`Accept booking ${req.id.slice(0, 8)}`}
                               className="h-11 w-full gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 text-white shadow-lg shadow-indigo-500/30 hover:from-indigo-500 hover:to-violet-500 sm:w-auto"
                             >
                               {busy ? (
@@ -430,7 +521,7 @@ export default function ProviderDashboard({
             <div
               className="relative flex h-40 w-40 items-center justify-center"
               role="img"
-              aria-label={`${completed} of ${total} jobs completed`}
+              aria-label={`${doneCount} of ${total} jobs completed`}
             >
               <svg viewBox="0 0 128 128" className="h-full w-full -rotate-90">
                 <circle
@@ -452,14 +543,14 @@ export default function ProviderDashboard({
                   strokeDasharray={circumference}
                   initial={{ strokeDashoffset: circumference }}
                   animate={{
-                    strokeDashoffset: circumference * (1 - completed / total),
+                    strokeDashoffset: circumference * (1 - (total > 0 ? doneCount / total : 0)),
                   }}
                   transition={{ duration: 1, ease: "easeOut", delay: 0.3 }}
                 />
               </svg>
               <div className="absolute flex flex-col items-center">
                 <span className="text-3xl font-semibold tracking-tight">
-                  {completed}/{total}
+                  {doneCount}/{total}
                 </span>
                 <span className="text-xs text-slate-500 dark:text-neutral-400">
                   jobs done
@@ -468,20 +559,22 @@ export default function ProviderDashboard({
             </div>
 
             <p className="text-center text-sm text-slate-500 dark:text-neutral-400">
-              One more job to wrap up a great day.
+              {total === 0
+                ? "Accept your first booking to get started."
+                : "Live progress across your assigned bookings."}
             </p>
           </Card>
 
           <Card className="gap-4 rounded-3xl border-0 bg-gradient-to-br from-indigo-600 to-violet-700 p-6 text-white shadow-xl shadow-indigo-500/30">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium text-white/80">
-                Today&apos;s Earnings
+                Today&apos;s Recorded
               </span>
               <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15">
                 <FiDollarSign className="h-4 w-4" />
               </span>
             </div>
-            <p className="text-4xl font-semibold tracking-tight">₹1,850</p>
+            <p className="text-4xl font-semibold tracking-tight">₹{todaysEarnings.toLocaleString("en-IN")}</p>
             <Button
         
               variant="secondary"

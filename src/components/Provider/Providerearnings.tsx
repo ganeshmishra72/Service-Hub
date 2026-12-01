@@ -27,8 +27,11 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import ProviderLayout from "./Layout";
 import toast from "react-hot-toast";
+import { useProviderBookings, useProviderEarnings } from "@/hooks/BookingHooks";
+import { useProviderVerifiedEarnings } from "@/hooks/PaymentHooks";
+import { useServices } from "@/hooks/ServiceHook";
 
-type TransactionStatus = "Pending" | "Processing" | "Paid" | "Failed";
+type TransactionStatus = "Recorded";
 
 interface Transaction {
   id: string;
@@ -37,117 +40,8 @@ interface Transaction {
   customerName: string;
   date: string;
   amount: number;
-  platformFee: number;
-  netPayout: number;
-  method: string;
   status: TransactionStatus;
 }
-
-const TRANSACTIONS: Transaction[] = [
-  {
-    id: "TXN-8841",
-    jobId: "JOB-9102",
-    serviceTitle: "Split AC Deep Cleaning & Copper Brazing",
-    customerName: "Aarav Patel",
-    date: "2026-10-06",
-    amount: 3250,
-    platformFee: 260,
-    netPayout: 2990,
-    method: "UPI (Google Pay)",
-    status: "Paid",
-  },
-  {
-    id: "TXN-8839",
-    jobId: "JOB-9098",
-    serviceTitle: "Concealed Pipe Hydrostatic Leak Detection",
-    customerName: "Pooja Verma",
-    date: "2026-10-05",
-    amount: 1850,
-    platformFee: 148,
-    netPayout: 1702,
-    method: "Debit Card",
-    status: "Paid",
-  },
-  {
-    id: "TXN-8822",
-    jobId: "JOB-9081",
-    serviceTitle: "Main MCB Tripping & Inverter Wiring Overhaul",
-    customerName: "Vikram Malhotra",
-    date: "2026-10-04",
-    amount: 2200,
-    platformFee: 176,
-    netPayout: 2024,
-    method: "Net Banking",
-    status: "Processing",
-  },
-  {
-    id: "TXN-8815",
-    jobId: "JOB-9062",
-    serviceTitle: "Bathroom Shower Diverter & Spindle Fitting",
-    customerName: "Meenakshi Sundaram",
-    date: "2026-10-02",
-    amount: 1450,
-    platformFee: 116,
-    netPayout: 1334,
-    method: "UPI (PhonePe)",
-    status: "Paid",
-  },
-  {
-    id: "TXN-8790",
-    jobId: "JOB-9041",
-    serviceTitle: "Kitchen Modular Cabinet Hinge & Soft-close Fix",
-    customerName: "Ananya Deshmukh",
-    date: "2026-09-28",
-    amount: 1650,
-    platformFee: 132,
-    netPayout: 1518,
-    method: "UPI (Paytm)",
-    status: "Paid",
-  },
-  {
-    id: "TXN-8761",
-    jobId: "JOB-9033",
-    serviceTitle: "Geyser Heating Element & Anode Replacement",
-    customerName: "Rohan Khanna",
-    date: "2026-09-25",
-    amount: 2150,
-    platformFee: 172,
-    netPayout: 1978,
-    method: "Credit Card",
-    status: "Pending",
-  },
-  {
-    id: "TXN-8720",
-    jobId: "JOB-8995",
-    serviceTitle: "Commercial Air Purifier Maintenance",
-    customerName: "TechCorp Labs",
-    date: "2026-09-20",
-    amount: 3800,
-    platformFee: 304,
-    netPayout: 3496,
-    method: "Bank Transfer",
-    status: "Failed",
-  },
-];
-
-interface DayEarning {
-  day: string;
-  amount: number;
-  today?: boolean;
-}
-
-const WEEK: DayEarning[] = [
-  { day: "Mon", amount: 1120 },
-  { day: "Tue", amount: 1340 },
-  { day: "Wed", amount: 980 },
-  { day: "Thu", amount: 1230 },
-  { day: "Fri", amount: 1900 },
-  { day: "Sat", amount: 1850, today: true },
-  { day: "Sun", amount: 0 },
-];
-
-const WEEK_TOTAL = WEEK.reduce((sum, entry) => sum + entry.amount, 0);
-const WEEK_MAX = Math.max(...WEEK.map((entry) => entry.amount));
 
 const formatINR = (value: number): string =>
   `₹${value.toLocaleString("en-IN")}`;
@@ -156,83 +50,143 @@ const STATUS_BADGE: Record<
   TransactionStatus,
   { label: string; bg: string; icon: IconType }
 > = {
-  Paid: {
-    label: "Paid",
-    bg: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300",
+  Recorded: {
+    label: "Recorded",
+    bg: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300",
     icon: FiCheckCircle,
-  },
-  Processing: {
-    label: "Processing",
-    bg: "bg-sky-100 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300",
-    icon: FiRefreshCw,
-  },
-  Pending: {
-    label: "Pending",
-    bg: "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300",
-    icon: FiClock,
-  },
-  Failed: {
-    label: "Failed",
-    bg: "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300",
-    icon: FiXCircle,
   },
 };
 
+function startOfDay(d: Date): Date {
+  const c = new Date(d);
+  c.setHours(0, 0, 0, 0);
+  return c;
+}
+
+
 export default function ProviderEarnings() {
-  // Stat values requested:
-  const todaysEarnings = 1850;
-  const weeklyEarnings = 8420;
-  const monthlyEarnings = 32650;
-  const totalEarnings = 248900;
-  const pendingAmount = 2150;
-  const [withdrawableAmount, setWithdrawableAmount] = useState<number>(28500);
+  const bookingsQuery = useProviderBookings();
+  const earningsQuery = useProviderEarnings();
+  const verifiedEarningsQuery = useProviderVerifiedEarnings();
+  const servicesQuery = useServices();
+
+  const serviceNameById = useMemo(() => {
+    const map = new Map<string, string>();
+    (Array.isArray(servicesQuery.data) ? servicesQuery.data : []).forEach((s) =>
+      map.set(String(s.id), s.name)
+    );
+    return map;
+  }, [servicesQuery.data]);
+
+  // Only completed bookings produce recorded amounts. These are booking
+  // prices, NOT verified payouts: no payment/payout backend exists.
+  const completed = useMemo(
+    () => (bookingsQuery.data ?? []).filter((b) => b.status === "COMPLETED"),
+    [bookingsQuery.data]
+  );
+  const amountOf = (b: (typeof completed)[number]) => b.finalPrice ?? b.estimatedPrice ?? 0;
+
+  const transactions: Transaction[] = useMemo(
+    () =>
+      [...completed]
+        .sort((a, b) => +new Date(b.updatedAt) - +new Date(a.updatedAt))
+        .map((b) => ({
+          id: `TXN-${b.id.slice(0, 8).toUpperCase()}`,
+          jobId: b.id.slice(0, 8).toUpperCase(),
+          serviceTitle: serviceNameById.get(b.serviceId) ?? `Service ${b.serviceId.slice(0, 8)}`,
+          customerName: `Customer ${b.customerId.slice(0, 8)}`,
+          date: b.updatedAt,
+          amount: amountOf(b),
+          status: "Recorded" as const,
+        })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [completed, serviceNameById]
+  );
+
+  // Prefer verified payment ledger net earnings (after 15% platform commission) when settled transactions exist
+  const totalRecorded = useMemo(() => {
+    if (verifiedEarningsQuery.data && verifiedEarningsQuery.data.transactionCount > 0) {
+      return Number(verifiedEarningsQuery.data.totalNetEarnings);
+    }
+    return earningsQuery.data?.totalEarnings !== undefined
+      ? Number(earningsQuery.data.totalEarnings) * 0.85
+      : completed.reduce((sum, b) => sum + amountOf(b) * 0.85, 0);
+  }, [completed, earningsQuery.data, verifiedEarningsQuery.data]);
+
+  const daySums = useMemo(() => {
+    const days: { day: string; amount: number; today: boolean; date: Date }[] = [];
+    const now = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = startOfDay(new Date(now.getTime() - i * 86400000));
+      days.push({
+        day: d.toLocaleDateString("en-IN", { weekday: "short" }),
+        amount: 0,
+        today: i === 0,
+        date: d,
+      });
+    }
+    completed.forEach((b) => {
+      const t = new Date(b.updatedAt).getTime();
+      const slot = days.find(
+        (d) => t >= d.date.getTime() && t < d.date.getTime() + 86400000
+      );
+      if (slot) slot.amount += amountOf(b);
+    });
+    return days;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [completed]);
+
+  const weekTotal = daySums.reduce((s, d) => s + d.amount, 0);
+  const weekMax = Math.max(...daySums.map((d) => d.amount), 0);
+
+  const byService = useMemo(() => {
+    const sums = new Map<string, number>();
+    completed.forEach((b) => {
+      const name = serviceNameById.get(b.serviceId) ?? "Other services";
+      sums.set(name, (sums.get(name) ?? 0) + amountOf(b));
+    });
+    return [...sums.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 4)
+      .map(([name, amount]) => ({
+        name,
+        amount,
+        percent: totalRecorded > 0 ? Math.round((amount / totalRecorded) * 100) : 0,
+      }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [completed, serviceNameById, totalRecorded]);
+
+  const now = new Date();
+  const monthStart = startOfDay(new Date(now.getFullYear(), now.getMonth(), 1)).getTime();
+  const todayStart = startOfDay(now).getTime();
+  const todaysEarnings = completed
+    .filter((b) => new Date(b.updatedAt).getTime() >= todayStart)
+    .reduce((s, b) => s + amountOf(b), 0);
+  const monthlyEarnings = completed
+    .filter((b) => new Date(b.updatedAt).getTime() >= monthStart)
+    .reduce((s, b) => s + amountOf(b), 0);
 
   // Filters
   const [statusFilter, setStatusFilter] = useState<"All" | TransactionStatus>("All");
   const [dateFilter, setDateFilter] = useState<"all" | "this-month" | "last-month">("all");
 
-  // Withdrawal Modal State
-  const [withdrawModal, setWithdrawModal] = useState(false);
-  const [withdrawInput, setWithdrawInput] = useState(withdrawableAmount.toString());
-  const [withdrawMethod, setWithdrawMethod] = useState<"upi" | "bank">("upi");
-  const [isProcessingWithdraw, setIsProcessingWithdraw] = useState(false);
-
-  // Filter transactions
+  // Filter transactions (real date filter; status is always "Recorded")
   const filteredTransactions = useMemo(() => {
-    return TRANSACTIONS.filter((t) => {
-      if (statusFilter !== "All" && t.status !== statusFilter) {
-        return false;
+    return transactions.filter((t) => {
+      if (statusFilter !== "All" && t.status !== statusFilter) return false;
+      const time = new Date(t.date).getTime();
+      if (dateFilter === "this-month" && time < monthStart) return false;
+      if (dateFilter === "last-month") {
+        const lastMonthStart = startOfDay(new Date(now.getFullYear(), now.getMonth() - 1, 1)).getTime();
+        if (time < lastMonthStart || time >= monthStart) return false;
       }
       return true;
     });
-  }, [statusFilter, dateFilter]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transactions, statusFilter, dateFilter]);
 
-  const handleWithdrawSubmit = () => {
-    const amt = parseFloat(withdrawInput);
-    if (!amt || amt <= 0) {
-      toast.error("Please enter a valid amount");
-      return;
-    }
-    if (amt > withdrawableAmount) {
-      toast.error("Amount exceeds your available withdrawable balance");
-      return;
-    }
-
-    setIsProcessingWithdraw(true);
-    setTimeout(() => {
-      setWithdrawableAmount((prev) => prev - amt);
-      setIsProcessingWithdraw(false);
-      setWithdrawModal(false);
-      toast.success(
-        `Withdrawal of ${formatINR(
-          amt
-        )} initiated! Funds will credit your account within 2 hours.`
-      );
-    }, 1200);
-  };
-
-  const handleDownloadReceipt = (txn: Transaction) => {
-    toast.success(`Transaction receipt for ${txn.id} downloaded!`);
+  const handleDownloadReceipt = () => {
+    toast.error("Receipts are unavailable: no payment records exist.");
   };
 
   return (
@@ -255,77 +209,80 @@ export default function ProviderEarnings() {
           </div>
 
           <Button
-            onClick={() => {
-              setWithdrawInput(withdrawableAmount.toString());
-              setWithdrawModal(true);
-            }}
+            disabled
+            title="Withdrawals unavailable: no payout backend exists"
             size="sm"
-            className="gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 font-semibold text-white shadow-md shadow-emerald-500/25 hover:from-emerald-700 hover:to-teal-700"
+            className="gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 font-semibold text-white opacity-50"
           >
             <FiCreditCard className="h-4 w-4" />
-            Withdraw Funds ({formatINR(withdrawableAmount)})
+            Withdraw Funds
           </Button>
         </div>
 
-        {/* 6 Key Stat Cards: Today, Weekly, Monthly, Total, Pending, Withdrawable */}
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
+          <p className="font-bold">Estimates only — no payouts</p>
+          <p className="mt-1">
+            Amounts below are sums of recorded prices on completed bookings, not verified
+            payments or settlements. Withdrawals, platform fees, and receipts are unavailable
+            because no payment/payout backend exists.
+          </p>
+        </div>
+
+        {/* 6 Key Stat Cards (live completed-booking sums) */}
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {/* Today's Earnings */}
           <Card className="gap-2 rounded-2xl border-slate-200/80 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900/80">
             <span className="text-xs font-medium text-slate-500 dark:text-neutral-400">
-              Today's Earnings
+              Today&apos;s Recorded
             </span>
             <p className="text-2xl font-bold tracking-tight text-amber-600 dark:text-amber-400">
               {formatINR(todaysEarnings)}
             </p>
-            <span className="text-[11px] text-emerald-600 flex items-center gap-0.5">
-              <FiArrowUpRight /> +12% vs y'day
-            </span>
+            <span className="text-[11px] text-slate-400">Completed today</span>
           </Card>
 
           {/* Weekly Earnings */}
           <Card className="gap-2 rounded-2xl border-slate-200/80 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900/80">
             <span className="text-xs font-medium text-slate-500 dark:text-neutral-400">
-              Weekly Earnings
+              Last 7 Days
             </span>
             <p className="text-2xl font-bold tracking-tight text-indigo-600 dark:text-indigo-400">
-              {formatINR(weeklyEarnings)}
+              {formatINR(weekTotal)}
             </p>
-            <span className="text-[11px] text-slate-400">Mon to Sun</span>
+            <span className="text-[11px] text-slate-400">Recorded amounts</span>
           </Card>
 
           {/* Monthly Earnings */}
           <Card className="gap-2 rounded-2xl border-slate-200/80 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900/80">
             <span className="text-xs font-medium text-slate-500 dark:text-neutral-400">
-              Monthly Earnings
+              This Month
             </span>
             <p className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
               {formatINR(monthlyEarnings)}
             </p>
-            <span className="text-[11px] text-emerald-600 flex items-center gap-0.5">
-              <FiArrowUpRight /> +18% growth
-            </span>
+            <span className="text-[11px] text-slate-400">Recorded amounts</span>
           </Card>
 
           {/* Total Earnings */}
           <Card className="gap-2 rounded-2xl border-slate-200/80 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900/80">
             <span className="text-xs font-medium text-slate-500 dark:text-neutral-400">
-              Total Earnings
+              Total Recorded
             </span>
             <p className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              {formatINR(totalEarnings)}
+              {formatINR(totalRecorded)}
             </p>
-            <span className="text-[11px] text-slate-400">Lifetime revenue</span>
+            <span className="text-[11px] text-slate-400">All completed jobs</span>
           </Card>
 
           {/* Pending Amount */}
           <Card className="gap-2 rounded-2xl border-slate-200/80 bg-white/80 p-4 shadow-sm dark:border-white/10 dark:bg-neutral-900/80">
             <span className="text-xs font-medium text-slate-500 dark:text-neutral-400">
-              Pending Amount
+              Pending Settlements
             </span>
             <p className="text-2xl font-bold tracking-tight text-amber-600 dark:text-amber-400">
-              {formatINR(pendingAmount)}
+              {formatINR(0)}
             </p>
-            <span className="text-[11px] text-amber-600">Settling in 24 hrs</span>
+            <span className="text-[11px] text-amber-600">No settlement backend</span>
           </Card>
 
           {/* Withdrawable Amount */}
@@ -334,10 +291,10 @@ export default function ProviderEarnings() {
               Withdrawable
             </span>
             <p className="text-2xl font-black tracking-tight text-emerald-700 dark:text-emerald-400">
-              {formatINR(withdrawableAmount)}
+              {formatINR(0)}
             </p>
             <span className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-              Available immediately
+              No payout backend
             </span>
           </Card>
         </div>
@@ -356,14 +313,14 @@ export default function ProviderEarnings() {
                 </p>
               </div>
               <Badge className="bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                Total: {formatINR(WEEK_TOTAL)}
+                Total: {formatINR(weekTotal)}
               </Badge>
             </div>
 
             <div className="mt-8 flex h-56 items-end gap-3 sm:gap-6">
-              {WEEK.map((entry) => {
-                const heightPercent = WEEK_MAX
-                  ? Math.max((entry.amount / WEEK_MAX) * 100, 6)
+              {daySums.map((entry) => {
+                const heightPercent = weekMax
+                  ? Math.max((entry.amount / weekMax) * 100, 6)
                   : 6;
                 return (
                   <div
@@ -396,78 +353,46 @@ export default function ProviderEarnings() {
             </div>
           </Card>
 
-          {/* Revenue Distribution by Service Category */}
+          {/* Recorded Amounts by Service (live) */}
           <Card className="rounded-3xl border-slate-200/80 bg-white/80 p-6 shadow-sm dark:border-white/10 dark:bg-neutral-900/80">
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              Revenue by Service
+              Recorded Amounts by Service
             </h3>
-            <p className="text-xs text-slate-500">Monthly share</p>
+            <p className="text-xs text-slate-500">Completed-job share</p>
 
             <div className="mt-6 space-y-4 text-xs">
-              <div>
-                <div className="flex justify-between font-semibold">
-                  <span>AC Repair & Servicing</span>
-                  <span className="text-indigo-600 dark:text-indigo-400">
-                    48% (₹15,670)
-                  </span>
+              {byService.length === 0 && (
+                <p className="text-slate-400">No completed jobs yet.</p>
+              )}
+              {byService.map((item, i) => (
+                <div key={item.name}>
+                  <div className="flex justify-between font-semibold">
+                    <span>{item.name}</span>
+                    <span className="text-indigo-600 dark:text-indigo-400">
+                      {item.percent}% ({formatINR(item.amount)})
+                    </span>
+                  </div>
+                  <div className="mt-1.5 h-2 w-full rounded-full bg-slate-100 dark:bg-neutral-800">
+                    <div
+                      className={`h-full rounded-full ${["bg-indigo-600", "bg-teal-500", "bg-amber-500", "bg-slate-400"][i % 4]}`}
+                      style={{ width: `${item.percent}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="mt-1.5 h-2 w-full rounded-full bg-slate-100 dark:bg-neutral-800">
-                  <div className="h-full rounded-full bg-indigo-600" style={{ width: "48%" }} />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex justify-between font-semibold">
-                  <span>Plumbing Leakage & Valves</span>
-                  <span className="text-teal-600 dark:text-teal-400">
-                    32% (₹10,450)
-                  </span>
-                </div>
-                <div className="mt-1.5 h-2 w-full rounded-full bg-slate-100 dark:bg-neutral-800">
-                  <div className="h-full rounded-full bg-teal-500" style={{ width: "32%" }} />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex justify-between font-semibold">
-                  <span>Electrical Wiring & MCBs</span>
-                  <span className="text-amber-600 dark:text-amber-400">
-                    15% (₹4,900)
-                  </span>
-                </div>
-                <div className="mt-1.5 h-2 w-full rounded-full bg-slate-100 dark:bg-neutral-800">
-                  <div className="h-full rounded-full bg-amber-500" style={{ width: "15%" }} />
-                </div>
-              </div>
-
-              <div>
-                <div className="flex justify-between font-semibold">
-                  <span>Appliance & Others</span>
-                  <span className="text-slate-500">
-                    5% (₹1,630)
-                  </span>
-                </div>
-                <div className="mt-1.5 h-2 w-full rounded-full bg-slate-100 dark:bg-neutral-800">
-                  <div className="h-full rounded-full bg-slate-400" style={{ width: "5%" }} />
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-6 rounded-2xl bg-slate-50 p-3 text-[11px] text-slate-500 dark:bg-neutral-800/50">
-              💡 AC service demand is up 40% due to seasonal heat. Keep slots open for higher earnings.
+              ))}
             </div>
           </Card>
         </div>
 
-        {/* TRANSACTIONS & SETTLEMENTS LIST */}
+        {/* TRANSACTIONS & SETTLEMENTS LIST (completed-booking records) */}
         <Card className="gap-4 rounded-3xl border-slate-200/80 bg-white/80 p-6 shadow-sm dark:border-white/10 dark:bg-neutral-900/80">
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Earnings History & Transaction List
+                Completed Jobs & Recorded Amounts
               </h3>
               <p className="text-xs text-slate-500">
-                Itemized payout records with platform fees and settlement status.
+                Completed bookings with recorded prices. Not payouts or settlements.
               </p>
             </div>
 
@@ -475,19 +400,16 @@ export default function ProviderEarnings() {
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as any)}
+                onChange={(e) => setStatusFilter(e.target.value as "All" | TransactionStatus)}
                 className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-white/10 dark:bg-neutral-800"
               >
                 <option value="All">All Statuses</option>
-                <option value="Paid">Paid</option>
-                <option value="Processing">Processing</option>
-                <option value="Pending">Pending</option>
-                <option value="Failed">Failed</option>
+                <option value="Recorded">Recorded</option>
               </select>
 
               <select
                 value={dateFilter}
-                onChange={(e) => setDateFilter(e.target.value as any)}
+                onChange={(e) => setDateFilter(e.target.value as "all" | "this-month" | "last-month")}
                 className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold dark:border-white/10 dark:bg-neutral-800"
               >
                 <option value="all">All Dates</option>
@@ -497,21 +419,35 @@ export default function ProviderEarnings() {
             </div>
           </div>
 
+          {bookingsQuery.isLoading && (
+            <p className="py-8 text-center text-xs text-slate-400">Loading earnings records...</p>
+          )}
+          {bookingsQuery.isError && (
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-center text-xs text-rose-700 dark:border-rose-500/20 dark:bg-rose-950/20 dark:text-rose-300">
+              Could not load earnings records.
+              <button onClick={() => bookingsQuery.refetch()} className="ml-2 font-bold underline">Retry</button>
+            </div>
+          )}
+
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-400 uppercase dark:border-white/10">
                   <th className="py-3 font-semibold">Txn ID & Date</th>
                   <th className="py-3 font-semibold">Job & Customer</th>
-                  <th className="py-3 font-semibold">Payment Mode</th>
-                  <th className="py-3 text-right font-semibold">Job Total</th>
-                  <th className="py-3 text-right font-semibold">Platform Fee</th>
-                  <th className="py-3 text-right font-semibold">Net Payout</th>
+                  <th className="py-3 text-right font-semibold">Recorded Amount</th>
                   <th className="py-3 text-center font-semibold">Status</th>
                   <th className="py-3 text-center font-semibold">Receipt</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                {!bookingsQuery.isLoading && filteredTransactions.length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="py-8 text-center text-slate-400">
+                      No completed jobs in this period yet.
+                    </td>
+                  </tr>
+                )}
                 {filteredTransactions.map((t) => {
                   const badge = STATUS_BADGE[t.status];
                   const Icon = badge.icon;
@@ -524,7 +460,9 @@ export default function ProviderEarnings() {
                         <span className="font-mono font-bold text-slate-800 dark:text-neutral-200">
                           {t.id}
                         </span>
-                        <div className="text-[11px] text-slate-400">{t.date}</div>
+                        <div className="text-[11px] text-slate-400">
+                          {new Date(t.date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}
+                        </div>
                       </td>
 
                       <td className="py-3.5">
@@ -536,20 +474,8 @@ export default function ProviderEarnings() {
                         </div>
                       </td>
 
-                      <td className="py-3.5 text-slate-600 dark:text-neutral-300">
-                        {t.method}
-                      </td>
-
-                      <td className="py-3.5 text-right font-medium text-slate-600 dark:text-neutral-300">
-                        ₹{t.amount.toLocaleString("en-IN")}
-                      </td>
-
-                      <td className="py-3.5 text-right text-rose-500 font-medium">
-                        -₹{t.platformFee.toLocaleString("en-IN")}
-                      </td>
-
                       <td className="py-3.5 text-right font-bold text-slate-900 dark:text-white">
-                        ₹{t.netPayout.toLocaleString("en-IN")}
+                        ₹{t.amount.toLocaleString("en-IN")}
                       </td>
 
                       <td className="py-3.5 text-center">
@@ -563,9 +489,9 @@ export default function ProviderEarnings() {
 
                       <td className="py-3.5 text-center">
                         <button
-                          onClick={() => handleDownloadReceipt(t)}
+                          onClick={handleDownloadReceipt}
                           className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-neutral-800"
-                          title="Download receipt"
+                          title="Receipts unavailable"
                         >
                           <FiDownload className="h-3.5 w-3.5" />
                         </button>
@@ -578,140 +504,6 @@ export default function ProviderEarnings() {
           </div>
         </Card>
 
-        {/* WITHDRAWAL MODAL */}
-        <AnimatePresence>
-          {withdrawModal && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-              <motion.div
-                initial={{ scale: 0.95, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0.95, opacity: 0 }}
-                className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-neutral-900"
-              >
-                <div className="flex items-center justify-between border-b pb-3 dark:border-white/10">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300">
-                      <FiCreditCard className="h-5 w-5" />
-                    </span>
-                    <div>
-                      <h3 className="text-base font-bold">Withdraw Payout</h3>
-                      <p className="text-xs text-slate-500">
-                        Transfer to verified bank account or UPI
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    onClick={() => setWithdrawModal(false)}
-                    className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 dark:hover:bg-neutral-800"
-                  >
-                    <FiX className="h-5 w-5" />
-                  </button>
-                </div>
-
-                <div className="mt-4 space-y-4 text-xs">
-                  <div className="rounded-2xl bg-emerald-50/60 p-3.5 text-emerald-950 dark:bg-emerald-950/20 dark:text-emerald-200">
-                    <div className="flex justify-between items-baseline">
-                      <span className="font-semibold">Available for Payout:</span>
-                      <span className="text-xl font-black">
-                        {formatINR(withdrawableAmount)}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="font-semibold text-slate-700 dark:text-neutral-300">
-                      Withdrawal Amount (₹)
-                    </label>
-                    <input
-                      type="number"
-                      max={withdrawableAmount}
-                      value={withdrawInput}
-                      onChange={(e) => setWithdrawInput(e.target.value)}
-                      className="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-base font-bold dark:border-white/10 dark:bg-neutral-800"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="font-semibold text-slate-700 dark:text-neutral-300">
-                      Select Destination
-                    </label>
-                    <div className="mt-2 space-y-2">
-                      <label
-                        className={`flex items-center justify-between rounded-xl border p-3 cursor-pointer transition ${
-                          withdrawMethod === "upi"
-                            ? "border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/20"
-                            : "border-slate-200 dark:border-white/10"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="radio"
-                            name="method"
-                            checked={withdrawMethod === "upi"}
-                            onChange={() => setWithdrawMethod("upi")}
-                          />
-                          <div>
-                            <p className="font-bold">UPI Instant Transfer</p>
-                            <p className="text-[11px] text-slate-500">
-                              servicehub.rahul@okhdfcbank
-                            </p>
-                          </div>
-                        </div>
-                        <Badge className="bg-emerald-100 text-emerald-800 text-[10px]">
-                          Instant
-                        </Badge>
-                      </label>
-
-                      <label
-                        className={`flex items-center justify-between rounded-xl border p-3 cursor-pointer transition ${
-                          withdrawMethod === "bank"
-                            ? "border-indigo-600 bg-indigo-50/50 dark:bg-indigo-950/20"
-                            : "border-slate-200 dark:border-white/10"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="radio"
-                            name="method"
-                            checked={withdrawMethod === "bank"}
-                            onChange={() => setWithdrawMethod("bank")}
-                          />
-                          <div>
-                            <p className="font-bold">HDFC Bank (A/C ••••9283)</p>
-                            <p className="text-[11px] text-slate-500">
-                              IFSC: HDFC0001429 • NEFT/IMPS
-                            </p>
-                          </div>
-                        </div>
-                        <Badge className="bg-slate-100 text-slate-800 text-[10px]">
-                          ~2 Hours
-                        </Badge>
-                      </label>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-6 flex justify-end gap-2">
-                  <Button
-                    onClick={() => setWithdrawModal(false)}
-                    variant="ghost"
-                    size="sm"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    onClick={handleWithdrawSubmit}
-                    disabled={isProcessingWithdraw}
-                    size="sm"
-                    className="bg-emerald-600 font-semibold text-white hover:bg-emerald-700"
-                  >
-                    {isProcessingWithdraw ? "Initiating..." : "Confirm Payout"}
-                  </Button>
-                </div>
-              </motion.div>
-            </div>
-          )}
-        </AnimatePresence>
       </div>
     </ProviderLayout>
   );

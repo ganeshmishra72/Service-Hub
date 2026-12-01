@@ -25,23 +25,29 @@ export const register = async (
 };
 
 
-export const refreshAccessToken = async (refreshToken: string):
-    Promise<APIResponse<LoginResponseData>> => {
-    const response = await apicall.post<APIResponse<LoginResponseData>>
-        ("/auth/accessToekn/refreshToken", null, { params: { refreshToken, }, }); return response.data;
-};
-
-
-export const logout = async (
+export const refreshAccessToken = async (
     refreshToken: string
-): Promise<APIResponse<null>> => {
-    const response = await apicall.post<APIResponse<null>>(
-        "/auth/logout",
+): Promise<LoginResponseData> => {
+
+    const response = await apicall.post<APIResponse<LoginResponseData>>(
+        "/auth/accessToekn/refreshToken",
         null,
         {
             params: {
                 refreshToken,
             },
+            withCredentials: true,
+        }
+    );
+
+    return response.data.data;
+};
+export const logout = async (): Promise<APIResponse<null>> => {
+    const response = await apicall.post<APIResponse<null>>(
+        "/auth/logout",
+        null,
+        {
+            withCredentials: true,
         }
     );
 
@@ -76,4 +82,57 @@ export const resendVerificationEmail = async (
     return response.data;
 };
 
-// export const sendSmsOtp = async ( phone: string ): Promise<APIResponse<null>> => { const response = await apicall.post<APIResponse<null>>( "/auth/send/sms", null, { params: { phone, }, } ); return response.data; };
+export const loginWithGoogle = async (
+    request: { idToken?: string; email: string; firstName?: string; lastName?: string; providerId?: string }
+): Promise<APIResponse<LoginResponseData>> => {
+    const response = await apicall.post<APIResponse<LoginResponseData>>(
+        "/auth/google",
+        request
+    );
+    return response.data;
+};
+
+export const forgotPassword = async (
+    email: string
+): Promise<APIResponse<null>> => {
+    const response = await apicall.post<APIResponse<null>>(
+        "/auth/forgot-password",
+        { email }
+    );
+    return response.data;
+};
+
+export const resetPassword = async (
+    token: string,
+    newPassword: string
+): Promise<APIResponse<null>> => {
+    const response = await apicall.post<APIResponse<null>>(
+        "/auth/reset-password",
+        { token, newPassword }
+    );
+    return response.data;
+};
+
+export const sendSmsOtp = async (
+    phone: string
+): Promise<APIResponse<null>> => {
+    const response = await apicall.post<APIResponse<null>>(
+        "/auth/send/sms",
+        null,
+        {
+            params: { phone },
+        }
+    );
+    return response.data;
+};
+
+export const verifyPhone = async (
+    phone: string,
+    code: string
+): Promise<APIResponse<null>> => {
+    const response = await apicall.post<APIResponse<null>>(
+        "/auth/verify-phone",
+        { phone, code }
+    );
+    return response.data;
+};

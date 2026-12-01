@@ -1,7 +1,7 @@
 // components/Admin/Bookings/BookingManagementView.tsx
 "use client";
 
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,8 @@ import {
   FiCheck,
   FiSlash,
 } from "react-icons/fi";
+import { useAdminBookings } from "@/hooks/AdminHooks";
+import type { BookingResponse } from "@/types/booking";
 
 export type BookingStatus =
   | "SEARCHING"
@@ -84,409 +86,6 @@ export interface Booking {
   createdAt: string;
 }
 
-const ALL_BOOKINGS: Booking[] = [
-  {
-    id: "BK-8942",
-    customerName: "Vikram Malhotra",
-    customerPhone: "+91 98230 19482",
-    customerEmail: "vikram.m@gmail.com",
-    customerRating: 4.9,
-    customerBookings: 12,
-    providerName: "Rahul Sharma",
-    providerPhone: "+91 98112 34567",
-    providerSpecialty: "AC & Plumbing Specialist",
-    providerRating: 4.85,
-    providerJobs: 1240,
-    serviceName: "AC Deep Clean & Jet Pump Service",
-    category: "AC & HVAC",
-    date: "2026-10-08",
-    scheduledTime: "10:15 AM",
-    area: "Hinjewadi Phase 1",
-    city: "Pune",
-    address: "Flat 402, Marvel Orchid, Hinjewadi Phase 1, Pune 411057",
-    baseAmount: 1499,
-    extraMaterials: 351,
-    discount: 0,
-    platformFee: 222,
-    totalAmount: 1850,
-    providerPayout: 1628,
-    paymentMethod: "UPI",
-    paymentStatus: "PAID",
-    status: "IN_PROGRESS",
-    notes: "Customer reported abnormal buzzing noise & slow cooling.",
-    hasDispute: false,
-    currentStep: 6,
-    createdAt: "Today, 09:30 AM",
-  },
-  {
-    id: "BK-8941",
-    customerName: "Ananya Deshmukh",
-    customerPhone: "+91 97654 81920",
-    customerEmail: "ananya.d@gmail.com",
-    customerRating: 5.0,
-    customerBookings: 8,
-    providerName: "Kiran Thakur",
-    providerPhone: "+91 98765 43210",
-    providerSpecialty: "HVAC Certified Technician",
-    providerRating: 4.92,
-    providerJobs: 890,
-    serviceName: "Master Bathroom Diverter Valve Replacement",
-    category: "Plumbing",
-    date: "2026-10-08",
-    scheduledTime: "11:30 AM",
-    area: "Whitefield",
-    city: "Bengaluru",
-    address: "Tower 4, Apt 1102, Prestige Shantiniketan, Whitefield 560048",
-    baseAmount: 2199,
-    extraMaterials: 251,
-    discount: 0,
-    platformFee: 294,
-    totalAmount: 2450,
-    providerPayout: 2156,
-    paymentMethod: "Credit Card",
-    paymentStatus: "PAID",
-    status: "ON_THE_WAY",
-    notes: "High priority: water leaking into ceiling below.",
-    hasDispute: false,
-    currentStep: 4,
-    createdAt: "Today, 10:15 AM",
-  },
-  {
-    id: "BK-8940",
-    customerName: "Rohit Singhania",
-    customerPhone: "+91 98201 55432",
-    customerEmail: "rohit.s@gmail.com",
-    customerRating: 4.7,
-    customerBookings: 5,
-    providerName: "Amit Pawar",
-    providerPhone: "+91 99234 11876",
-    providerSpecialty: "Electrical Wiring Specialist",
-    providerRating: 4.8,
-    providerJobs: 672,
-    serviceName: "Main MCB Tripping & Short Fix",
-    category: "Electrical",
-    date: "2026-10-08",
-    scheduledTime: "11:00 AM",
-    area: "Andheri West",
-    city: "Mumbai",
-    address: "B-204, Oberoi Springs, Andheri West, Mumbai 400053",
-    baseAmount: 899,
-    extraMaterials: 400,
-    discount: 0,
-    platformFee: 155,
-    totalAmount: 1299,
-    providerPayout: 1144,
-    paymentMethod: "UPI",
-    paymentStatus: "PAID",
-    status: "ARRIVED",
-    notes: "MCB switches off as soon as geyser is turned on.",
-    hasDispute: false,
-    currentStep: 5,
-    createdAt: "Today, 10:00 AM",
-  },
-  {
-    id: "BK-8939",
-    customerName: "Sneha Kulkarni",
-    customerPhone: "+91 94220 99812",
-    customerEmail: "sneha.k@gmail.com",
-    customerRating: 4.9,
-    customerBookings: 21,
-    providerName: null,
-    providerPhone: null,
-    providerSpecialty: "",
-    providerRating: 0,
-    providerJobs: 0,
-    serviceName: "3 BHK Full Deep Cleaning & Kitchen Degrease",
-    category: "Cleaning",
-    date: "2026-10-08",
-    scheduledTime: "12:00 PM",
-    area: "DLF Phase 2",
-    city: "Gurugram",
-    address: "House 14B, DLF Phase 2, Sector 25, Gurugram 122002",
-    baseAmount: 3499,
-    extraMaterials: 0,
-    discount: 200,
-    platformFee: 395,
-    totalAmount: 3299,
-    providerPayout: 2904,
-    paymentMethod: "Net Banking",
-    paymentStatus: "PAID",
-    status: "SEARCHING",
-    notes: "Auto-matching with top-rated 3-technician cleaning teams.",
-    hasDispute: false,
-    currentStep: 2,
-    createdAt: "Today, 11:15 AM",
-  },
-  {
-    id: "BK-8938",
-    customerName: "Pooja Verma",
-    customerPhone: "+91 98109 23456",
-    customerEmail: "pooja.v@gmail.com",
-    customerRating: 4.8,
-    customerBookings: 9,
-    providerName: "Sunita Marathe",
-    providerPhone: "+91 97665 12098",
-    providerSpecialty: "Home Appliance Specialist",
-    providerRating: 4.74,
-    providerJobs: 432,
-    serviceName: "7-Stage RO Water Purifier Servicing",
-    category: "RO & Water Purifier",
-    date: "2026-10-08",
-    scheduledTime: "01:00 PM",
-    area: "Charholi Budruk",
-    city: "Pune",
-    address: "Flat 701, Pride World City, Charholi, Pune 412105",
-    baseAmount: 950,
-    extraMaterials: 0,
-    discount: 0,
-    platformFee: 114,
-    totalAmount: 950,
-    providerPayout: 836,
-    paymentMethod: "UPI",
-    paymentStatus: "PAID",
-    status: "ASSIGNED",
-    notes: "TDS output has risen to 320 ppm. Membrane replacement required.",
-    hasDispute: false,
-    currentStep: 3,
-    createdAt: "Today, 10:45 AM",
-  },
-  {
-    id: "BK-8937",
-    customerName: "Gaurav Sen",
-    customerPhone: "+91 98860 12345",
-    customerEmail: "gaurav.s@gmail.com",
-    customerRating: 4.6,
-    customerBookings: 4,
-    providerName: "Mohammad Irfan",
-    providerPhone: "+91 98450 98765",
-    providerSpecialty: "Furniture Assembly Master",
-    providerRating: 4.9,
-    providerJobs: 1180,
-    serviceName: "King Bed with Storage & Wardrobe Assembly",
-    category: "Carpentry",
-    date: "2026-10-08",
-    scheduledTime: "08:30 AM",
-    area: "Bellandur",
-    city: "Bengaluru",
-    address: "Villa 32, Adarsh Palm Retreat, Bellandur 560103",
-    baseAmount: 1850,
-    extraMaterials: 0,
-    discount: 150,
-    platformFee: 204,
-    totalAmount: 1700,
-    providerPayout: 1496,
-    paymentMethod: "UPI",
-    paymentStatus: "PAID",
-    status: "COMPLETED",
-    notes: "Job signed off. Customer gave 5-star review.",
-    hasDispute: false,
-    currentStep: 9,
-    createdAt: "Today, 07:50 AM",
-  },
-  {
-    id: "BK-8936",
-    customerName: "Kavita Rao",
-    customerPhone: "+91 99001 87654",
-    customerEmail: "kavita.r@gmail.com",
-    customerRating: 4.95,
-    customerBookings: 17,
-    providerName: "Sunil Joshi",
-    providerPhone: "+91 98220 54321",
-    providerSpecialty: "Pest Control Specialist",
-    providerRating: 4.6,
-    providerJobs: 320,
-    serviceName: "Comprehensive Cockroach & Termite Treatment",
-    category: "Pest Control",
-    date: "2026-10-08",
-    scheduledTime: "09:00 AM",
-    area: "Baner",
-    city: "Pune",
-    address: "Flat 3B, Silver Oak Residency, Baner, Pune 411045",
-    baseAmount: 1450,
-    extraMaterials: 0,
-    discount: 0,
-    platformFee: 174,
-    totalAmount: 1450,
-    providerPayout: 1276,
-    paymentMethod: "Credit Card",
-    paymentStatus: "PAID",
-    status: "COMPLETED",
-    notes: "6 months warranty certificate generated.",
-    hasDispute: false,
-    currentStep: 9,
-    createdAt: "Today, 08:15 AM",
-  },
-  {
-    id: "BK-8935",
-    customerName: "Nitin Saxena",
-    customerPhone: "+91 98118 76543",
-    customerEmail: "nitin.s@gmail.com",
-    customerRating: 4.2,
-    customerBookings: 2,
-    providerName: "Priya Salvi",
-    providerPhone: "+91 98200 11223",
-    providerSpecialty: "Electrical & AC Repair",
-    providerRating: 4.6,
-    providerJobs: 545,
-    serviceName: "2 Ceiling Fans Installation with Regulators",
-    category: "Electrical",
-    date: "2026-10-08",
-    scheduledTime: "09:30 AM",
-    area: "Powai",
-    city: "Mumbai",
-    address: "Apt 502, Sky High Towers, Powai 400076",
-    baseAmount: 598,
-    extraMaterials: 0,
-    discount: 0,
-    platformFee: 0,
-    totalAmount: 598,
-    providerPayout: 0,
-    paymentMethod: "UPI",
-    paymentStatus: "REFUNDED",
-    status: "CANCELLED",
-    notes: "Rescheduled by customer.",
-    cancellationReason: "Customer rescheduled to tomorrow due to sudden office travel.",
-    hasDispute: false,
-    currentStep: 1,
-    createdAt: "Today, 08:40 AM",
-  },
-  {
-    id: "BK-8930",
-    customerName: "Aditya Verma",
-    customerPhone: "+91 98712 44321",
-    customerEmail: "aditya.v@gmail.com",
-    customerRating: 4.4,
-    customerBookings: 6,
-    providerName: "Ramesh Kumar",
-    providerPhone: "+91 99120 87654",
-    providerSpecialty: "Electrical Wiring Specialist",
-    providerRating: 4.5,
-    providerJobs: 388,
-    serviceName: "5-Room Wiring Inspection & Fault Repair",
-    category: "Electrical",
-    date: "2026-10-07",
-    scheduledTime: "02:00 PM",
-    area: "Koramangala",
-    city: "Bengaluru",
-    address: "3rd Cross, 7th Block, Koramangala 560034",
-    baseAmount: 1800,
-    extraMaterials: 600,
-    discount: 0,
-    platformFee: 288,
-    totalAmount: 2400,
-    providerPayout: 2112,
-    paymentMethod: "UPI",
-    paymentStatus: "PAID",
-    status: "COMPLETED",
-    notes: "Drilling damaged water pipe behind wall.",
-    hasDispute: true,
-    disputeDesc: "Customer disputes ₹2,400 damage to water pipe caused during drilling.",
-    disputePriority: "CRITICAL",
-    currentStep: 9,
-    createdAt: "07 Oct, 01:20 PM",
-  },
-  {
-    id: "BK-8925",
-    customerName: "Ritu Chawla",
-    customerPhone: "+91 98234 56789",
-    customerEmail: "ritu.c@gmail.com",
-    customerRating: 4.8,
-    customerBookings: 14,
-    providerName: "Deepak Nair",
-    providerPhone: "+91 98876 54321",
-    providerSpecialty: "Split AC Specialist",
-    providerRating: 4.7,
-    providerJobs: 780,
-    serviceName: "Split AC Installation & Gas Top-up",
-    category: "AC & HVAC",
-    date: "2026-10-07",
-    scheduledTime: "10:00 AM",
-    area: "Indiranagar",
-    city: "Bengaluru",
-    address: "12th Main, HAL 2nd Stage, Indiranagar 560038",
-    baseAmount: 2500,
-    extraMaterials: 450,
-    discount: 100,
-    platformFee: 342,
-    totalAmount: 2850,
-    providerPayout: 2508,
-    paymentMethod: "Credit Card",
-    paymentStatus: "PAID",
-    status: "COMPLETED",
-    notes: "Installation complete, test run done.",
-    hasDispute: false,
-    currentStep: 9,
-    createdAt: "07 Oct, 09:10 AM",
-  },
-  {
-    id: "BK-8920",
-    customerName: "Manish Gupta",
-    customerPhone: "+91 98745 12360",
-    customerEmail: "manish.g@gmail.com",
-    customerRating: 4.3,
-    customerBookings: 3,
-    providerName: "Vijay Patil",
-    providerPhone: "+91 99013 45678",
-    providerSpecialty: "Plumbing & Sanitary Works",
-    providerRating: 4.55,
-    providerJobs: 512,
-    serviceName: "Kitchen Sink Drain Blockage & Trap",
-    category: "Plumbing",
-    date: "2026-10-07",
-    scheduledTime: "03:30 PM",
-    area: "Sector 56",
-    city: "Gurugram",
-    address: "Flat 1204, Emaar Palm Heights, Sector 77, Gurugram 122004",
-    baseAmount: 1100,
-    extraMaterials: 200,
-    discount: 0,
-    platformFee: 156,
-    totalAmount: 1300,
-    providerPayout: 1144,
-    paymentMethod: "UPI",
-    paymentStatus: "PAID",
-    status: "COMPLETED",
-    notes: "Replaced PVC trap. Drain cleared.",
-    hasDispute: false,
-    currentStep: 9,
-    createdAt: "07 Oct, 02:40 PM",
-  },
-  {
-    id: "BK-8915",
-    customerName: "Preethi Krishnan",
-    customerPhone: "+91 94443 21098",
-    customerEmail: "preethi.k@gmail.com",
-    customerRating: 4.95,
-    customerBookings: 28,
-    providerName: null,
-    providerPhone: null,
-    providerSpecialty: "",
-    providerRating: 0,
-    providerJobs: 0,
-    serviceName: "Exterior House Painting 3BHK",
-    category: "Painting",
-    date: "2026-10-06",
-    scheduledTime: "09:00 AM",
-    area: "Gachibowli",
-    city: "Hyderabad",
-    address: "Plot 18, Road 5, Banjara Hills, Hyderabad 500034",
-    baseAmount: 18000,
-    extraMaterials: 0,
-    discount: 500,
-    platformFee: 0,
-    totalAmount: 17500,
-    providerPayout: 0,
-    paymentMethod: "Net Banking",
-    paymentStatus: "REFUNDED",
-    status: "CANCELLED",
-    notes: "",
-    cancellationReason: "Provider team unavailable due to festival week, admin cancelled.",
-    hasDispute: false,
-    currentStep: 1,
-    createdAt: "06 Oct, 08:30 AM",
-  },
-];
-
 const STATUS_CONFIG: Record<BookingStatus, { label: string; color: string }> = {
   SEARCHING: { label: "Searching", color: "bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300" },
   ASSIGNED: { label: "Assigned", color: "bg-blue-100 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300" },
@@ -520,8 +119,107 @@ const TIMELINE_STEPS = [
 
 const PAGE_SIZE = 8;
 
+/* -------------------------------------------------------------------------- */
+/* Real-backend adapter: BookingResponse -> admin Booking display model.       */
+/* The booking service stores IDs only; names/phones/amounts that have no     */
+/* backend source use honest placeholders instead of fabricated data.         */
+/* -------------------------------------------------------------------------- */
+
+const BACKEND_TO_UI_STATUS: Record<string, BookingStatus> = {
+  REQUESTED: "SEARCHING",
+  MATCHING: "SEARCHING",
+  PROVIDER_ASSIGNED: "ASSIGNED",
+  ACCEPTED: "ASSIGNED",
+  ON_THE_WAY: "ON_THE_WAY",
+  ARRIVED: "ARRIVED",
+  IN_PROGRESS: "IN_PROGRESS",
+  COMPLETED: "COMPLETED",
+  CANCELLED: "CANCELLED",
+  REJECTED: "CANCELLED",
+  FAILED: "CANCELLED",
+};
+
+const STATUS_TO_STEP: Record<BookingStatus, number> = {
+  SEARCHING: 2,
+  ASSIGNED: 3,
+  ON_THE_WAY: 4,
+  ARRIVED: 5,
+  IN_PROGRESS: 6,
+  COMPLETED: 9,
+  CANCELLED: 1,
+};
+
+function formatDatePart(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? "—"
+    : d.toLocaleDateString("en-CA");
+}
+
+function formatTimePart(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime())
+    ? "—"
+    : d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+}
+
+function formatDateTime(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return `${d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}, ${d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
+}
+
+function toAdminBooking(b: BookingResponse): Booking {
+  const status = BACKEND_TO_UI_STATUS[b.status] ?? "SEARCHING";
+  const amount = b.finalPrice ?? b.estimatedPrice ?? 0;
+  return {
+    id: b.id.slice(0, 8).toUpperCase(),
+    customerName: `Customer ${b.customerId.slice(0, 8)}`,
+    customerPhone: "—",
+    customerEmail: "—",
+    customerRating: 0,
+    customerBookings: 0,
+    providerName: b.providerId ? `Provider ${b.providerId.slice(0, 8)}` : null,
+    providerPhone: null,
+    providerSpecialty: "",
+    providerRating: 0,
+    providerJobs: 0,
+    serviceName: `Service ${b.serviceId.slice(0, 8)}`,
+    category: "—",
+    date: formatDatePart(b.scheduledAt),
+    scheduledTime: formatTimePart(b.scheduledAt),
+    area: "—",
+    city: "—",
+    address: `Address ${b.addressId.slice(0, 8)}`,
+    baseAmount: amount,
+    extraMaterials: 0,
+    discount: 0,
+    platformFee: 0,
+    totalAmount: amount,
+    providerPayout: 0,
+    paymentMethod: "—",
+    // No payment service exists: every booking shows PENDING with the banner below.
+    paymentStatus: "PENDING",
+    status,
+    notes: b.problemDescription ?? "",
+    hasDispute: false,
+    currentStep: STATUS_TO_STEP[status],
+    createdAt: formatDateTime(b.createdAt),
+  };
+}
+
 export default function BookingManagementView() {
-  const [bookings, setBookings] = useState<Booking[]>(ALL_BOOKINGS);
+  const {
+    data: adminBookings,
+    isLoading,
+    isError,
+    refetch,
+  } = useAdminBookings();
+
+  const bookings = useMemo<Booking[]>(
+    () => (adminBookings ?? []).map(toAdminBooking),
+    [adminBookings]
+  );
 
   // Filters State
   const [search, setSearch] = useState("");
@@ -544,6 +242,10 @@ export default function BookingManagementView() {
 
   const [actionReason, setActionReason] = useState("");
   const [reassignTargetProvider, setReassignTargetProvider] = useState("Kiran Thakur (Rating 4.92)");
+
+  useEffect(() => {
+    setActionNotice(null);
+  }, [activeActionModal]);
 
   // Derive Dropdown Option Lists
   const servicesList = useMemo(() => Array.from(new Set(bookings.map((b) => b.serviceName))), [bookings]);
@@ -585,7 +287,9 @@ export default function BookingManagementView() {
     (b) => b.status === "ASSIGNED" || b.status === "ON_THE_WAY" || b.status === "ARRIVED" || b.status === "IN_PROGRESS"
   ).length;
   const cancelledCount = bookings.filter((b) => b.status === "CANCELLED").length;
+  // No payment service exists, so no booking can be PAID: GMV stays 0 and is labeled.
   const grossGMV = bookings.reduce((sum, b) => (b.paymentStatus === "PAID" ? sum + b.totalAmount : sum), 0);
+  const completedPct = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
   const clearAllFilters = () => {
     setSearch("");
@@ -598,63 +302,17 @@ export default function BookingManagementView() {
     setPage(1);
   };
 
+  // Admin cancel/reassign/refund/contact endpoints do not exist in the backend
+  // (booking-service cancel is customer-owned; no payment service). The modal
+  // stays open with an honest notice instead of faking a state change.
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+
   // Execute Action
   const handleExecuteAction = () => {
     if (!activeActionModal) return;
-    const { type, booking } = activeActionModal;
-
-    if (type === "CANCEL") {
-      setBookings((prev) =>
-        prev.map((b) =>
-          b.id === booking.id
-            ? {
-                ...b,
-                status: "CANCELLED" as BookingStatus,
-                cancellationReason: actionReason || "Cancelled by admin operations",
-                paymentStatus: "REFUNDED" as PaymentStatus,
-              }
-            : b
-        )
-      );
-      if (selectedBooking?.id === booking.id) {
-        setSelectedBooking((prev) => (prev ? { ...prev, status: "CANCELLED", paymentStatus: "REFUNDED" } : null));
-      }
-    } else if (type === "REASSIGN") {
-      setBookings((prev) =>
-        prev.map((b) =>
-          b.id === booking.id
-            ? {
-                ...b,
-                providerName: reassignTargetProvider.split(" (")[0],
-                status: "ASSIGNED" as BookingStatus,
-                currentStep: 3,
-              }
-            : b
-        )
-      );
-      if (selectedBooking?.id === booking.id) {
-        setSelectedBooking((prev) =>
-          prev ? { ...prev, providerName: reassignTargetProvider.split(" (")[0], status: "ASSIGNED" } : null
-        );
-      }
-    } else if (type === "REFUND") {
-      setBookings((prev) =>
-        prev.map((b) =>
-          b.id === booking.id
-            ? {
-                ...b,
-                paymentStatus: "REFUNDED" as PaymentStatus,
-              }
-            : b
-        )
-      );
-      if (selectedBooking?.id === booking.id) {
-        setSelectedBooking((prev) => (prev ? { ...prev, paymentStatus: "REFUNDED" } : null));
-      }
-    }
-
-    setActiveActionModal(null);
-    setActionReason("");
+    setActionNotice(
+      "This admin action is not supported by the backend yet: no admin cancel, reassign, refund, or contact endpoint exists. The booking is unchanged."
+    );
   };
 
   return (
@@ -688,10 +346,10 @@ export default function BookingManagementView() {
       {/* KPI Stats Row */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {[
-          { label: "Total Bookings", value: totalCount, sub: "Historical sample", color: "from-indigo-500 to-violet-600", icon: FiCalendar },
+          { label: "Total Bookings", value: totalCount, sub: "Live booking records", color: "from-indigo-500 to-violet-600", icon: FiCalendar },
           { label: "Active Live Fleet", value: inFlightCount, sub: "Currently in progress", color: "from-blue-500 to-cyan-600", icon: FiNavigation },
-          { label: "Fulfilled Completed", value: `${completedCount} (${Math.round((completedCount / totalCount) * 100)}%)`, sub: "SOP checked off", color: "from-emerald-500 to-teal-600", icon: FiCheckCircle },
-          { label: "Gross Marketplace GMV", value: `₹${grossGMV.toLocaleString("en-IN")}`, sub: "Platform cleared", color: "from-amber-500 to-orange-600", icon: FiDollarSign },
+          { label: "Fulfilled Completed", value: `${completedCount} (${completedPct}%)`, sub: "SOP checked off", color: "from-emerald-500 to-teal-600", icon: FiCheckCircle },
+          { label: "Gross Marketplace GMV", value: `₹${grossGMV.toLocaleString("en-IN")}`, sub: "No payment data — service not configured", color: "from-amber-500 to-orange-600", icon: FiDollarSign },
         ].map((kpi) => (
           <Card key={kpi.label} className="border border-slate-200/80 bg-white/90 p-5 shadow-xs dark:border-white/10 dark:bg-neutral-900/80">
             <div className="flex items-start justify-between">
@@ -812,6 +470,11 @@ export default function BookingManagementView() {
 
       {/* BOOKINGS DATA TABLE */}
       <Card className="border border-slate-200/80 bg-white/90 shadow-xs dark:border-white/10 dark:bg-neutral-900/80">
+        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
+          Live booking records from the booking service. Customer/provider names show as ID
+          references (the service stores IDs only), and payment columns stay PENDING because no
+          payment service is configured.
+        </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
@@ -829,6 +492,34 @@ export default function BookingManagementView() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+              {isLoading && (
+                <tr>
+                  <td colSpan={10} className="px-4 py-10 text-center text-xs text-slate-500">
+                    Loading live booking records...
+                  </td>
+                </tr>
+              )}
+              {isError && (
+                <tr>
+                  <td colSpan={10} className="px-4 py-10 text-center">
+                    <p className="text-xs font-semibold text-rose-600">Could not load bookings.</p>
+                    <p className="mt-1 text-[11px] text-slate-500">Check that the backend is running.</p>
+                    <button
+                      onClick={() => refetch()}
+                      className="mt-3 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white"
+                    >
+                      Try again
+                    </button>
+                  </td>
+                </tr>
+              )}
+              {!isLoading && !isError && paginated.length === 0 && (
+                <tr>
+                  <td colSpan={10} className="px-4 py-10 text-center text-xs text-slate-500">
+                    No bookings match these filters yet.
+                  </td>
+                </tr>
+              )}
               {paginated.map((b) => (
                 <tr key={b.id} className="transition-colors hover:bg-slate-50/70 dark:hover:bg-white/[0.02]">
                   {/* 1. Booking ID */}
@@ -1389,6 +1080,11 @@ export default function BookingManagementView() {
               exit={{ opacity: 0, scale: 0.95, y: 8 }}
               className="relative w-full max-w-md rounded-2xl border border-slate-200/80 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-neutral-900"
             >
+              {actionNotice && (
+                <p role="alert" className="mb-4 rounded-xl bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-800 dark:bg-amber-500/10 dark:text-amber-300">
+                  {actionNotice}
+                </p>
+              )}
               {/* CANCEL MODAL */}
               {activeActionModal.type === "CANCEL" && (
                 <div>

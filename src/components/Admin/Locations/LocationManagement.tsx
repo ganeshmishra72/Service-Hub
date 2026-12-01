@@ -3,30 +3,27 @@
 
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
+import { useAdminCities, useAdminZones, useToggleZone, useCreateZone, useCreateCity } from "@/hooks/LocationHooks";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import BackendUnavailableNotice from "../BackendUnavailableNotice";
 import {
   FiMapPin,
   FiUsers,
-  FiTrendingUp,
-  FiClock,
   FiPlus,
   FiEdit2,
   FiToggleLeft,
   FiToggleRight,
-  FiTrash2,
   FiEye,
   FiSearch,
   FiGlobe,
-  FiZap,
   FiActivity,
   FiChevronRight,
   FiX,
   FiCheck,
   FiCheckCircle,
   FiAlertCircle,
-  FiSliders,
 } from "react-icons/fi";
 
 export interface ServiceZone {
@@ -72,677 +69,6 @@ const AVAILABLE_SERVICES_LIST = [
   "RO Water Purifier",
 ];
 
-const INITIAL_CITIES: City[] = [
-  {
-    id: "pune",
-    name: "Pune",
-    state: "Maharashtra",
-    mapColor: "from-indigo-500 to-violet-600",
-    totalProviders: 1021,
-    totalCustomers: 27330,
-    monthlyBookings: 4240,
-    monthlyRevenue: 5820000,
-    isEnabled: true,
-    launchedAt: "Mar 2024",
-    zones: [
-      {
-        id: "hinjewadi",
-        area: "Hinjewadi Phase 1",
-        city: "Pune",
-        state: "Maharashtra",
-        pincode: "411057",
-        providerCount: 342,
-        activeProviders: 287,
-        customerCount: 8240,
-        bookingsThisMonth: 1420,
-        avgResponseTimeMin: 8,
-        coveragePercent: 94,
-        isEnabled: true,
-        launchedAt: "Mar 2024",
-        topServices: ["AC & HVAC Repair", "Plumbing Services", "Electrical & Wiring"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": true,
-          "Carpentry & Furniture": true,
-          "Appliance Repair": true,
-          "Pest Control": true,
-          "RO Water Purifier": true,
-        },
-      },
-      {
-        id: "baner",
-        area: "Baner",
-        city: "Pune",
-        state: "Maharashtra",
-        pincode: "411045",
-        providerCount: 198,
-        activeProviders: 164,
-        customerCount: 5120,
-        bookingsThisMonth: 890,
-        avgResponseTimeMin: 9,
-        coveragePercent: 88,
-        isEnabled: true,
-        launchedAt: "Mar 2024",
-        topServices: ["Home Deep Cleaning", "Pest Control", "AC & HVAC Repair"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": true,
-          "Carpentry & Furniture": false,
-          "Appliance Repair": true,
-          "Pest Control": true,
-          "RO Water Purifier": true,
-        },
-      },
-      {
-        id: "kothrud",
-        area: "Kothrud",
-        city: "Pune",
-        state: "Maharashtra",
-        pincode: "411038",
-        providerCount: 156,
-        activeProviders: 128,
-        customerCount: 4380,
-        bookingsThisMonth: 710,
-        avgResponseTimeMin: 11,
-        coveragePercent: 82,
-        isEnabled: true,
-        launchedAt: "May 2024",
-        topServices: ["Plumbing Services", "Electrical & Wiring", "Carpentry & Furniture"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": false,
-          "Carpentry & Furniture": true,
-          "Appliance Repair": true,
-          "Pest Control": false,
-          "RO Water Purifier": true,
-        },
-      },
-      {
-        id: "wakad",
-        area: "Wakad",
-        city: "Pune",
-        state: "Maharashtra",
-        pincode: "411057",
-        providerCount: 124,
-        activeProviders: 98,
-        customerCount: 3210,
-        bookingsThisMonth: 580,
-        avgResponseTimeMin: 13,
-        coveragePercent: 79,
-        isEnabled: true,
-        launchedAt: "Jun 2024",
-        topServices: ["RO Water Purifier", "Appliance Repair", "Home Deep Cleaning"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": true,
-          "Carpentry & Furniture": false,
-          "Appliance Repair": true,
-          "Pest Control": false,
-          "RO Water Purifier": true,
-        },
-      },
-      {
-        id: "hadapsar",
-        area: "Hadapsar",
-        city: "Pune",
-        state: "Maharashtra",
-        pincode: "411028",
-        providerCount: 89,
-        activeProviders: 62,
-        customerCount: 2840,
-        bookingsThisMonth: 390,
-        avgResponseTimeMin: 16,
-        coveragePercent: 70,
-        isEnabled: true,
-        launchedAt: "Aug 2024",
-        topServices: ["Electrical & Wiring", "Plumbing Services", "AC & HVAC Repair"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": false,
-          "Carpentry & Furniture": false,
-          "Appliance Repair": true,
-          "Pest Control": false,
-          "RO Water Purifier": false,
-        },
-      },
-      {
-        id: "vimannagar",
-        area: "Viman Nagar",
-        city: "Pune",
-        state: "Maharashtra",
-        pincode: "411014",
-        providerCount: 112,
-        activeProviders: 88,
-        customerCount: 3540,
-        bookingsThisMonth: 250,
-        avgResponseTimeMin: 14,
-        coveragePercent: 58,
-        isEnabled: false,
-        launchedAt: "Sep 2024",
-        topServices: ["Home Deep Cleaning", "Electrical & Wiring"],
-        serviceAvailability: {
-          "AC & HVAC Repair": false,
-          "Plumbing Services": false,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": true,
-          "Carpentry & Furniture": false,
-          "Appliance Repair": false,
-          "Pest Control": false,
-          "RO Water Purifier": false,
-        },
-      },
-    ],
-  },
-  {
-    id: "bengaluru",
-    name: "Bengaluru",
-    state: "Karnataka",
-    mapColor: "from-emerald-500 to-teal-600",
-    totalProviders: 1397,
-    totalCustomers: 34820,
-    monthlyBookings: 5610,
-    monthlyRevenue: 7840000,
-    isEnabled: true,
-    launchedAt: "Jan 2024",
-    zones: [
-      {
-        id: "whitefield",
-        area: "Whitefield",
-        city: "Bengaluru",
-        state: "Karnataka",
-        pincode: "560048",
-        providerCount: 412,
-        activeProviders: 358,
-        customerCount: 9840,
-        bookingsThisMonth: 1820,
-        avgResponseTimeMin: 7,
-        coveragePercent: 96,
-        isEnabled: true,
-        launchedAt: "Jan 2024",
-        topServices: ["AC & HVAC Repair", "Home Deep Cleaning", "Electrical & Wiring"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": true,
-          "Carpentry & Furniture": true,
-          "Appliance Repair": true,
-          "Pest Control": true,
-          "RO Water Purifier": true,
-        },
-      },
-      {
-        id: "bellandur",
-        area: "Bellandur",
-        city: "Bengaluru",
-        state: "Karnataka",
-        pincode: "560103",
-        providerCount: 287,
-        activeProviders: 241,
-        customerCount: 6920,
-        bookingsThisMonth: 1240,
-        avgResponseTimeMin: 8,
-        coveragePercent: 91,
-        isEnabled: true,
-        launchedAt: "Jan 2024",
-        topServices: ["Carpentry & Furniture", "Plumbing Services", "AC & HVAC Repair"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": true,
-          "Carpentry & Furniture": true,
-          "Appliance Repair": true,
-          "Pest Control": true,
-          "RO Water Purifier": true,
-        },
-      },
-      {
-        id: "koramangala",
-        area: "Koramangala",
-        city: "Bengaluru",
-        state: "Karnataka",
-        pincode: "560034",
-        providerCount: 324,
-        activeProviders: 278,
-        customerCount: 7840,
-        bookingsThisMonth: 1480,
-        avgResponseTimeMin: 9,
-        coveragePercent: 93,
-        isEnabled: true,
-        launchedAt: "Feb 2024",
-        topServices: ["Home Deep Cleaning", "Electrical & Wiring", "Pest Control"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": true,
-          "Carpentry & Furniture": true,
-          "Appliance Repair": true,
-          "Pest Control": true,
-          "RO Water Purifier": true,
-        },
-      },
-      {
-        id: "indiranagar",
-        area: "Indiranagar",
-        city: "Bengaluru",
-        state: "Karnataka",
-        pincode: "560038",
-        providerCount: 198,
-        activeProviders: 162,
-        customerCount: 5240,
-        bookingsThisMonth: 680,
-        avgResponseTimeMin: 10,
-        coveragePercent: 85,
-        isEnabled: true,
-        launchedAt: "Mar 2024",
-        topServices: ["Appliance Repair", "Plumbing Services", "Home Deep Cleaning"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": true,
-          "Carpentry & Furniture": false,
-          "Appliance Repair": true,
-          "Pest Control": true,
-          "RO Water Purifier": true,
-        },
-      },
-      {
-        id: "hsr",
-        area: "HSR Layout",
-        city: "Bengaluru",
-        state: "Karnataka",
-        pincode: "560102",
-        providerCount: 176,
-        activeProviders: 139,
-        customerCount: 4980,
-        bookingsThisMonth: 390,
-        avgResponseTimeMin: 15,
-        coveragePercent: 64,
-        isEnabled: false,
-        launchedAt: "Jul 2024",
-        topServices: ["Electrical & Wiring", "AC & HVAC Repair"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": false,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": false,
-          "Carpentry & Furniture": false,
-          "Appliance Repair": false,
-          "Pest Control": false,
-          "RO Water Purifier": false,
-        },
-      },
-    ],
-  },
-  {
-    id: "mumbai",
-    name: "Mumbai",
-    state: "Maharashtra",
-    mapColor: "from-blue-500 to-cyan-600",
-    totalProviders: 1077,
-    totalCustomers: 28440,
-    monthlyBookings: 4120,
-    monthlyRevenue: 6240000,
-    isEnabled: true,
-    launchedAt: "Feb 2024",
-    zones: [
-      {
-        id: "andheri",
-        area: "Andheri West",
-        city: "Mumbai",
-        state: "Maharashtra",
-        pincode: "400053",
-        providerCount: 356,
-        activeProviders: 298,
-        customerCount: 9120,
-        bookingsThisMonth: 1560,
-        avgResponseTimeMin: 9,
-        coveragePercent: 92,
-        isEnabled: true,
-        launchedAt: "Feb 2024",
-        topServices: ["Electrical & Wiring", "Plumbing Services", "Home Deep Cleaning"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": true,
-          "Carpentry & Furniture": true,
-          "Appliance Repair": true,
-          "Pest Control": true,
-          "RO Water Purifier": true,
-        },
-      },
-      {
-        id: "powai",
-        area: "Powai",
-        city: "Mumbai",
-        state: "Maharashtra",
-        pincode: "400076",
-        providerCount: 234,
-        activeProviders: 189,
-        customerCount: 6240,
-        bookingsThisMonth: 980,
-        avgResponseTimeMin: 11,
-        coveragePercent: 86,
-        isEnabled: true,
-        launchedAt: "Feb 2024",
-        topServices: ["AC & HVAC Repair", "Appliance Repair", "Plumbing Services"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": true,
-          "Carpentry & Furniture": false,
-          "Appliance Repair": true,
-          "Pest Control": false,
-          "RO Water Purifier": true,
-        },
-      },
-      {
-        id: "bandra",
-        area: "Bandra West",
-        city: "Mumbai",
-        state: "Maharashtra",
-        pincode: "400050",
-        providerCount: 189,
-        activeProviders: 142,
-        customerCount: 5840,
-        bookingsThisMonth: 840,
-        avgResponseTimeMin: 13,
-        coveragePercent: 78,
-        isEnabled: true,
-        launchedAt: "Apr 2024",
-        topServices: ["Home Deep Cleaning", "Electrical & Wiring", "Pest Control"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": true,
-          "Carpentry & Furniture": false,
-          "Appliance Repair": false,
-          "Pest Control": true,
-          "RO Water Purifier": false,
-        },
-      },
-      {
-        id: "thane",
-        area: "Thane West",
-        city: "Mumbai",
-        state: "Maharashtra",
-        pincode: "400601",
-        providerCount: 298,
-        activeProviders: 224,
-        customerCount: 7240,
-        bookingsThisMonth: 740,
-        avgResponseTimeMin: 17,
-        coveragePercent: 62,
-        isEnabled: false,
-        launchedAt: "Oct 2024",
-        topServices: ["Plumbing Services", "Electrical & Wiring"],
-        serviceAvailability: {
-          "AC & HVAC Repair": false,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": false,
-          "Carpentry & Furniture": false,
-          "Appliance Repair": false,
-          "Pest Control": false,
-          "RO Water Purifier": false,
-        },
-      },
-    ],
-  },
-  {
-    id: "gurugram",
-    name: "Gurugram",
-    state: "Haryana",
-    mapColor: "from-violet-500 to-purple-600",
-    totalProviders: 676,
-    totalCustomers: 18740,
-    monthlyBookings: 2840,
-    monthlyRevenue: 4120000,
-    isEnabled: true,
-    launchedAt: "Apr 2024",
-    zones: [
-      {
-        id: "dlf",
-        area: "DLF Phase 1–5",
-        city: "Gurugram",
-        state: "Haryana",
-        pincode: "122002",
-        providerCount: 298,
-        activeProviders: 241,
-        customerCount: 7840,
-        bookingsThisMonth: 1280,
-        avgResponseTimeMin: 10,
-        coveragePercent: 90,
-        isEnabled: true,
-        launchedAt: "Apr 2024",
-        topServices: ["Home Deep Cleaning", "AC & HVAC Repair", "Electrical & Wiring"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": true,
-          "Carpentry & Furniture": true,
-          "Appliance Repair": true,
-          "Pest Control": true,
-          "RO Water Purifier": true,
-        },
-      },
-      {
-        id: "sec56",
-        area: "Sector 56",
-        city: "Gurugram",
-        state: "Haryana",
-        pincode: "122011",
-        providerCount: 156,
-        activeProviders: 118,
-        customerCount: 4120,
-        bookingsThisMonth: 680,
-        avgResponseTimeMin: 12,
-        coveragePercent: 81,
-        isEnabled: true,
-        launchedAt: "May 2024",
-        topServices: ["Plumbing Services", "Carpentry & Furniture", "Appliance Repair"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": false,
-          "Carpentry & Furniture": true,
-          "Appliance Repair": true,
-          "Pest Control": false,
-          "RO Water Purifier": true,
-        },
-      },
-      {
-        id: "gcr",
-        area: "Golf Course Road",
-        city: "Gurugram",
-        state: "Haryana",
-        pincode: "122018",
-        providerCount: 124,
-        activeProviders: 89,
-        customerCount: 3840,
-        bookingsThisMonth: 540,
-        avgResponseTimeMin: 14,
-        coveragePercent: 74,
-        isEnabled: true,
-        launchedAt: "Jun 2024",
-        topServices: ["Home Deep Cleaning", "Pest Control", "AC & HVAC Repair"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": false,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": true,
-          "Carpentry & Furniture": false,
-          "Appliance Repair": false,
-          "Pest Control": true,
-          "RO Water Purifier": false,
-        },
-      },
-      {
-        id: "sohna",
-        area: "Sohna Road",
-        city: "Gurugram",
-        state: "Haryana",
-        pincode: "122018",
-        providerCount: 98,
-        activeProviders: 64,
-        customerCount: 2940,
-        bookingsThisMonth: 340,
-        avgResponseTimeMin: 19,
-        coveragePercent: 55,
-        isEnabled: false,
-        launchedAt: "Sep 2024",
-        topServices: ["Plumbing Services", "Electrical & Wiring"],
-        serviceAvailability: {
-          "AC & HVAC Repair": false,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": false,
-          "Carpentry & Furniture": false,
-          "Appliance Repair": false,
-          "Pest Control": false,
-          "RO Water Purifier": false,
-        },
-      },
-    ],
-  },
-  {
-    id: "hyderabad",
-    name: "Hyderabad",
-    state: "Telangana",
-    mapColor: "from-amber-500 to-orange-600",
-    totalProviders: 640,
-    totalCustomers: 17440,
-    monthlyBookings: 2140,
-    monthlyRevenue: 3080000,
-    isEnabled: true,
-    launchedAt: "Jun 2024",
-    zones: [
-      {
-        id: "gachibowli",
-        area: "Gachibowli",
-        city: "Hyderabad",
-        state: "Telangana",
-        pincode: "500032",
-        providerCount: 212,
-        activeProviders: 178,
-        customerCount: 5840,
-        bookingsThisMonth: 840,
-        avgResponseTimeMin: 9,
-        coveragePercent: 88,
-        isEnabled: true,
-        launchedAt: "Jun 2024",
-        topServices: ["AC & HVAC Repair", "Electrical & Wiring", "Home Deep Cleaning"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": true,
-          "Carpentry & Furniture": true,
-          "Appliance Repair": true,
-          "Pest Control": true,
-          "RO Water Purifier": true,
-        },
-      },
-      {
-        id: "madhapur",
-        area: "Madhapur",
-        city: "Hyderabad",
-        state: "Telangana",
-        pincode: "500081",
-        providerCount: 187,
-        activeProviders: 152,
-        customerCount: 4920,
-        bookingsThisMonth: 720,
-        avgResponseTimeMin: 11,
-        coveragePercent: 83,
-        isEnabled: true,
-        launchedAt: "Jun 2024",
-        topServices: ["Plumbing Services", "Appliance Repair", "Home Deep Cleaning"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": true,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": true,
-          "Carpentry & Furniture": false,
-          "Appliance Repair": true,
-          "Pest Control": false,
-          "RO Water Purifier": true,
-        },
-      },
-      {
-        id: "kondapur",
-        area: "Kondapur",
-        city: "Hyderabad",
-        state: "Telangana",
-        pincode: "500084",
-        providerCount: 143,
-        activeProviders: 108,
-        customerCount: 3840,
-        bookingsThisMonth: 420,
-        avgResponseTimeMin: 13,
-        coveragePercent: 76,
-        isEnabled: true,
-        launchedAt: "Jul 2024",
-        topServices: ["Electrical & Wiring", "Pest Control", "AC & HVAC Repair"],
-        serviceAvailability: {
-          "AC & HVAC Repair": true,
-          "Plumbing Services": false,
-          "Electrical & Wiring": true,
-          "Home Deep Cleaning": false,
-          "Carpentry & Furniture": false,
-          "Appliance Repair": true,
-          "Pest Control": true,
-          "RO Water Purifier": false,
-        },
-      },
-      {
-        id: "banjara",
-        area: "Banjara Hills",
-        city: "Hyderabad",
-        state: "Telangana",
-        pincode: "500034",
-        providerCount: 98,
-        activeProviders: 72,
-        customerCount: 2840,
-        bookingsThisMonth: 160,
-        avgResponseTimeMin: 22,
-        coveragePercent: 48,
-        isEnabled: false,
-        launchedAt: "Oct 2024",
-        topServices: ["Home Deep Cleaning", "Plumbing Services"],
-        serviceAvailability: {
-          "AC & HVAC Repair": false,
-          "Plumbing Services": true,
-          "Electrical & Wiring": false,
-          "Home Deep Cleaning": true,
-          "Carpentry & Furniture": false,
-          "Appliance Repair": false,
-          "Pest Control": false,
-          "RO Water Purifier": false,
-        },
-      },
-    ],
-  },
-];
-
 const ZONE_MAP_POSITIONS: Record<string, { x: number; y: number; size: number }> = {
   hinjewadi: { x: 22, y: 32, size: 56 },
   baner: { x: 38, y: 44, size: 44 },
@@ -776,11 +102,20 @@ function getCoverageColor(pct: number) {
 }
 
 export default function LocationManagement() {
-  const [cities, setCities] = useState<City[]>(INITIAL_CITIES);
+  // State first, so selectedCityId exists before the hook below uses it
   const [selectedCityId, setSelectedCityId] = useState<string>("all");
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [expandedZone, setExpandedZone] = useState<string | null>(null);
+
+  const { data: cities = [] } = useAdminCities();
+  const { data: apiZones = [] } = useAdminZones(selectedCityId);
+  const toggleZoneMutation = useToggleZone();
+  const createZoneMutation = useCreateZone();
+
+  // Local-only changes (no create/update API hooks exist yet)
+  const [localAdded, setLocalAdded] = useState<ServiceZone[]>([]);
+  const [localEdits, setLocalEdits] = useState<Record<string, ServiceZone>>({});
 
   // Modal States
   const [showAddModal, setShowAddModal] = useState(false);
@@ -798,39 +133,41 @@ export default function LocationManagement() {
   });
 
   const selectedCity = cities.find((c) => c.id === selectedCityId);
-  const allZones = cities.flatMap((c) => c.zones);
 
-  const displayZones =
-    selectedCityId === "all"
-      ? allZones
-      : selectedCity?.zones ?? [];
+  // allZones = API zones (with local edits applied) + locally added zones
+  const allZones: ServiceZone[] = [
+    ...localAdded.filter((z) => selectedCityId === "all" || z.city === selectedCity?.name),
+    ...apiZones.map((z) => localEdits[z.id] ?? z),
+  ];
 
-  const filteredZones = displayZones.filter(
+  const filteredZones = allZones.filter(
     (z) =>
       z.area.toLowerCase().includes(search.toLowerCase()) ||
       z.city.toLowerCase().includes(search.toLowerCase()) ||
       z.pincode.includes(search)
   );
 
-  const totalProviders = cities.reduce((s, c) => s + c.totalProviders, 0);
-  const totalCustomers = cities.reduce((s, c) => s + c.totalCustomers, 0);
-  const totalBookings = cities.reduce((s, c) => s + c.monthlyBookings, 0);
+  // Real KPI numbers
   const totalZones = allZones.length;
   const activeZones = allZones.filter((z) => z.isEnabled).length;
+  const totalProviders = allZones.reduce((sum, z) => sum + z.providerCount, 0);
+  const totalBookings = allZones.reduce((sum, z) => sum + z.bookingsThisMonth, 0);
 
   // Toggle Zone Availability
-  const toggleZone = (zoneId: string, cityId: string) => {
-    setCities((prev) =>
-      prev.map((c) => {
-        if (c.id === cityId) {
-          const updated = c.zones.map((z) =>
-            z.id === zoneId ? { ...z, isEnabled: !z.isEnabled } : z
-          );
-          return { ...c, zones: updated };
-        }
-        return c;
-      })
-    );
+  const toggleZone = (zoneId: string, _cityId: string) => {
+    if (localAdded.some((z) => z.id === zoneId)) {
+      setLocalAdded((prev) =>
+        prev.map((z) => (z.id === zoneId ? { ...z, isEnabled: !z.isEnabled } : z))
+      );
+      return;
+    }
+    toggleZoneMutation.mutate(zoneId);
+    if (localEdits[zoneId]) {
+      setLocalEdits((prev) => ({
+        ...prev,
+        [zoneId]: { ...prev[zoneId], isEnabled: !prev[zoneId].isEnabled },
+      }));
+    }
   };
 
   // Add Zone
@@ -840,6 +177,12 @@ export default function LocationManagement() {
 
     const targetCity = cities.find((c) => c.id === newCityId);
     if (!targetCity) return;
+
+    createZoneMutation.mutate({
+      cityId: targetCity.id,
+      area: newArea.trim(),
+      pincodes: newPincode.trim(),
+    });
 
     const newZoneObj: ServiceZone = {
       id: `zone-${Date.now()}`,
@@ -859,20 +202,7 @@ export default function LocationManagement() {
       serviceAvailability: newServices,
     };
 
-    setCities((prev) =>
-      prev.map((c) =>
-        c.id === newCityId
-          ? {
-              ...c,
-              zones: [newZoneObj, ...c.zones],
-              totalProviders: c.totalProviders + 45,
-              totalCustomers: c.totalCustomers + 1200,
-              monthlyBookings: c.monthlyBookings + 180,
-            }
-          : c
-      )
-    );
-
+    setLocalAdded((prev) => [newZoneObj, ...prev]);
     setNewArea("");
     setNewPincode("");
     setShowAddModal(false);
@@ -883,23 +213,14 @@ export default function LocationManagement() {
     e.preventDefault();
     if (!editingZone) return;
 
-    const { zone, cityId } = editingZone;
-    setCities((prev) =>
-      prev.map((c) => {
-        if (c.id === cityId) {
-          return {
-            ...c,
-            zones: c.zones.map((z) => (z.id === zone.id ? zone : z)),
-          };
-        }
-        return c;
-      })
-    );
-
+    const { zone } = editingZone;
+    if (localAdded.some((z) => z.id === zone.id)) {
+      setLocalAdded((prev) => prev.map((z) => (z.id === zone.id ? zone : z)));
+    } else {
+      setLocalEdits((prev) => ({ ...prev, [zone.id]: zone }));
+    }
     setEditingZone(null);
   };
-
-  const currentCityZones = selectedCity?.zones ?? [];
 
   return (
     <div className="space-y-6">
@@ -979,7 +300,7 @@ export default function LocationManagement() {
             >
               {city.name}
               <span className="ml-1.5 opacity-70 text-[10px]">
-                ({city.zones.filter((z) => z.isEnabled).length}/{city.zones.length})
+                ({(city.zones ?? []).filter((z) => z.isEnabled).length}/{(city.zones ?? []).length})
               </span>
             </button>
           ))}
@@ -998,7 +319,7 @@ export default function LocationManagement() {
 
       {/* Main Layout: Interactive Map Visual + Data Table */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left Column: Map Style Overview (4 cols) */}
+        {/* Left Column: Map Style Overview */}
         <div className="lg:col-span-5 space-y-4">
           <Card className="border border-slate-200/80 bg-white/90 p-5 dark:border-white/10 dark:bg-neutral-900/80 shadow-xs">
             <div className="mb-3 flex items-center justify-between">
@@ -1036,7 +357,7 @@ export default function LocationManagement() {
               </svg>
 
               {/* Zones plotted */}
-              {(selectedCity ? selectedCity.zones : allZones.slice(0, 10)).map((zone) => {
+              {(selectedCityId === "all" ? allZones.slice(0, 10) : allZones).map((zone) => {
                 const pos = ZONE_MAP_POSITIONS[zone.id] ?? { x: 50, y: 50, size: 38 };
                 const isSelected = selectedZoneId === zone.id;
 
@@ -1142,7 +463,7 @@ export default function LocationManagement() {
           </Card>
         </div>
 
-        {/* Right Column: Zone & Area Directory Table (7 cols) */}
+        {/* Right Column: Zone & Area Directory Table */}
         <div className="lg:col-span-7">
           <Card className="border border-slate-200/80 bg-white/90 shadow-xs dark:border-white/10 dark:bg-neutral-900/80">
             <div className="flex items-center justify-between border-b border-slate-200/80 px-5 py-3.5 dark:border-white/10">

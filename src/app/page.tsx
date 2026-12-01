@@ -57,6 +57,7 @@ function Counter({ to, suffix = "" }: { to: number; suffix?: string }) {
   return <span ref={ref}>{n.toLocaleString("en-IN")}{suffix}</span>;
 }
 
+
 /* The memorable moment: a booking that progresses on its own */
 function LiveBooking() {
   const [i, setI] = useState(0);

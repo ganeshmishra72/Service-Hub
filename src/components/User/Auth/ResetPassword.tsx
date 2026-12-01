@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import {
   FiLock,
@@ -11,12 +12,14 @@ import {
   FiAlertCircle,
   FiLoader,
   FiCheckCircle,
+  FiKey,
   FiCheck,
 } from "react-icons/fi";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import AuthLayout from "./Layout";
+import { resetPassword } from "@/service/AuthService";
 
 function getPasswordStrength(password: string) {
   let score = 0;
@@ -36,6 +39,9 @@ function getPasswordStrength(password: string) {
 }
 
 export default function ResetPasswordForm() {
+  const searchParams = useSearchParams();
+  const urlToken = searchParams.get("token") || "";
+  const [token, setToken] = React.useState(urlToken);
   const [password, setPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [showPassword, setShowPassword] = React.useState(false);
@@ -50,6 +56,10 @@ export default function ResetPasswordForm() {
     if (status === "loading") return;
     setError(null);
 
+    if (!token) {
+      setError("Enter the reset code or token received in your email.");
+      return;
+    }
     if (!password || !confirmPassword) {
       setError("Fill in both password fields.");
       return;
@@ -65,12 +75,15 @@ export default function ResetPasswordForm() {
 
     setStatus("loading");
     try {
-      // TODO: call reset-password API
-      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await resetPassword(token, password);
       setStatus("success");
-    } catch {
+    } catch (err: unknown) {
       setStatus("error");
-      setError("We couldn't reset your password. Please try again.");
+      const message =
+        err && typeof err === "object" && "response" in err
+          ? (err as { response?: { data?: { message?: string } } }).response?.data?.message
+          : null;
+      setError(message || "Failed to reset password. Token may be invalid or expired.");
     }
   }
 
@@ -128,6 +141,28 @@ export default function ResetPasswordForm() {
             </div>
 
             <form onSubmit={handleSubmit} noValidate className="mt-7 space-y-5">
+              <motion.div
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.35 }}
+                className="space-y-1.5"
+              >
+                <Label htmlFor="token" className="text-[#14201A] dark:text-[#E8ECE6]">
+                  Reset code / token
+                </Label>
+                <div className="relative">
+                  <FiKey className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#5B6961] dark:text-[#8FA398]" />
+                  <Input
+                    id="token"
+                    type="text"
+                    placeholder="Enter reset code"
+                    value={token}
+                    onChange={(e) => setToken(e.target.value)}
+                    className="h-11 rounded-xl border-[#E4E1D6] bg-white pl-10 pr-4 transition-shadow duration-200 focus-visible:ring-2 focus-visible:ring-[#C89B3C]/40 dark:border-[#1F2B24] dark:bg-[#12211C] dark:text-[#E8ECE6]"
+                  />
+                </div>
+              </motion.div>
+
               <motion.div
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}

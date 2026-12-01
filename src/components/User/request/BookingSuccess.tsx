@@ -16,7 +16,12 @@ import {
   FiShield,
   FiUser,
 } from "react-icons/fi";
-import { PROVIDERS } from "@/lib/providers-data";
+import { isUuid } from "@/lib/funnel-params";
+import { useBooking } from "@/hooks/BookingHooks";
+import { useProviderById } from "@/hooks/ProviderHooks";
+import { useInvoiceByBooking } from "@/hooks/PaymentHooks";
+import { downloadInvoicePdfByBooking } from "@/service/PaymentService";
+import toast from "react-hot-toast";
 
 // Confetti particle
 function Particle({ delay, color }: { delay: number; color: string }) {
@@ -45,12 +50,20 @@ function Particle({ delay, color }: { delay: number; color: string }) {
 function BookingSuccessContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const bookingId = searchParams.get("booking") || "SH4X2A9Z";
-  const providerId = searchParams.get("provider") || "p1";
+  const bookingParam = searchParams.get("booking") || "";
+  const bookingId = isUuid(bookingParam) ? bookingParam : null;
   const amount = searchParams.get("amount") || "1029";
   const method = searchParams.get("method") || "upi";
 
-  const provider = PROVIDERS.find((p) => p.id === providerId) || PROVIDERS[0];
+  const bookingQuery = useBooking(bookingId);
+  const booking = bookingQuery.data ?? null;
+  const invoiceQuery = useInvoiceByBooking(bookingId);
+  const providerQuery = useProviderById(
+    booking?.providerId && isUuid(booking.providerId) ? booking.providerId : null
+  );
+  const assignedName = providerQuery.data
+    ? `${providerQuery.data.firstName} ${providerQuery.data.lastName}`.trim()
+    : null;
 
   const [phase, setPhase] = useState<"burst" | "expand" | "done">("burst");
   const [showContent, setShowContent] = useState(false);
@@ -73,18 +86,28 @@ function BookingSuccessContent() {
   }, []);
 
   const handleCopyId = () => {
-    navigator.clipboard.writeText(bookingId);
+    if (!bookingParam) return;
+    navigator.clipboard.writeText(bookingParam);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   const methodLabel = { upi: "UPI", card: "Card", wallet: "Wallet", cash: "Cash on Service" }[method] || "UPI";
 
+  const scheduledLabel = booking
+    ? new Date(booking.scheduledAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
+    : "—";
   const bookingDetails = [
-    { icon: <FiUser className="text-violet-500" />, label: "Provider", value: provider.name },
-    { icon: <FiCalendar className="text-blue-500" />, label: "Date & Time", value: "Today – ASAP (Est. 30–60 min)" },
-    { icon: <FiMapPin className="text-emerald-500" />, label: "Address", value: "Flat 202, Sunrise Apts, Baner, Pune" },
-    { icon: <FiCreditCard className="text-amber-500" />, label: "Payment", value: `₹${parseInt(amount).toLocaleString("en-IN")} via ${methodLabel}` },
+    { icon: <FiUser className="text-violet-500" />, label: "Provider", value: assignedName ?? "Finding your provider…" },
+    { icon: <FiCalendar className="text-blue-500" />, label: "Date & Time", value: booking ? scheduledLabel : "—" },
+    { icon: <FiMapPin className="text-emerald-500" />, label: "Address", value: booking ? `Saved address ${booking.addressId.slice(0, 8)}` : "—" },
+    {
+      icon: <FiCreditCard className="text-amber-500" />,
+      label: "Payment & Invoice",
+      value: invoiceQuery.data
+        ? `Paid ₹${Number(invoiceQuery.data.finalAmount).toLocaleString("en-IN")} (${methodLabel}) · ${invoiceQuery.data.invoiceNumber}`
+        : `Verified Checkout (₹${parseInt(amount).toLocaleString("en-IN")} via ${methodLabel})`,
+    },
   ];
 
   return (
@@ -191,7 +214,7 @@ function BookingSuccessContent() {
           className="mt-4 flex items-center gap-2 bg-white border border-neutral-200 rounded-2xl px-5 py-3 shadow-sm hover:shadow-md transition-shadow"
         >
           <span className="text-xs text-neutral-500">Booking ID</span>
-          <span className="font-black text-neutral-900 tracking-wider">{bookingId}</span>
+          <span className="font-black text-neutral-900 tracking-wider">{bookingParam || "—"}</span>
           <AnimatePresence mode="wait">
             {copied ? (
               <motion.span
@@ -238,27 +261,17 @@ function BookingSuccessContent() {
                 <h2 className="font-bold text-neutral-900">Booking Summary</h2>
               </div>
               <div className="p-5 space-y-4">
-                {/* Provider Hero */}
-                <div className={`flex items-center gap-3 p-3 rounded-2xl bg-gradient-to-r ${provider.avatarBg} bg-opacity-10`}>
-                  <div className={`w-12 h-12 rounded-xl bg-gradient-to-br ${provider.avatarBg} flex items-center justify-center text-white font-black text-lg shrink-0`}>
-                    {provider.initials}
+                {/* Provider Hero (live assignment state) */}
+                <div className="flex items-center gap-3 p-3 rounded-2xl bg-gradient-to-r from-[#FBF3DE] to-white">
+                  <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#E3C56A] to-[#B8860B] flex items-center justify-center text-white font-black text-lg shrink-0">
+                    {(assignedName ?? "S").charAt(0).toUpperCase()}
                   </div>
                   <div>
-                    <p className="font-bold text-neutral-900">{provider.name}</p>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <div className="flex items-center gap-0.5">
-                        {[...Array(5)].map((_, i) => (
-                          <FiStar key={i} className={`w-3 h-3 ${i < Math.floor(provider.rating) ? "fill-amber-400 text-amber-400" : "text-neutral-300"}`} />
-                        ))}
-                      </div>
-                      <span className="text-xs text-neutral-500">{provider.rating} · {provider.reviews} reviews</span>
-                    </div>
+                    <p className="font-bold text-neutral-900">{assignedName ?? "Finding your provider…"}</p>
+                    <p className="text-xs text-neutral-500">
+                      {booking ? `Status: ${booking.status.replaceAll("_", " ")}` : "Booking details unavailable"}
+                    </p>
                   </div>
-                  {provider.verified && (
-                    <div className="ml-auto">
-                      <FiShield className="text-blue-500 fill-blue-100" size={18} />
-                    </div>
-                  )}
                 </div>
 
                 {/* Details */}
@@ -304,13 +317,12 @@ function BookingSuccessContent() {
                         initial={{ scale: 0.5 }}
                         animate={{ scale: 1 }}
                         transition={{ delay: 0.3 + i * 0.08, type: "spring" }}
-                        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 border-2 ${
-                          step.done
+                        className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 border-2 ${step.done
                             ? "bg-emerald-500 border-emerald-500"
                             : step.active
-                            ? "bg-[#E3C56A] border-[#B8860B] animate-pulse"
-                            : "bg-neutral-100 border-neutral-200"
-                        }`}
+                              ? "bg-[#E3C56A] border-[#B8860B] animate-pulse"
+                              : "bg-neutral-100 border-neutral-200"
+                          }`}
                       >
                         {step.done ? (
                           <FiCheck className="text-white" size={14} />
@@ -343,17 +355,19 @@ function BookingSuccessContent() {
               className="grid grid-cols-2 gap-3"
             >
               <motion.button
-                whileTap={{ scale: 0.96 }}
-                onClick={() => router.push(`/request/booking/${bookingId}`)}
-                className="bg-white border-2 border-neutral-200 rounded-2xl py-4 px-4 flex flex-col items-center gap-2 hover:border-[#E3C56A] hover:bg-[#FBF3DE] transition-all group"
+                whileTap={{ scale: bookingId ? 0.96 : 1 }}
+                disabled={!bookingId}
+                onClick={() => bookingId && router.push(`/request/booking/${bookingId}`)}
+                className="bg-white border-2 border-neutral-200 rounded-2xl py-4 px-4 flex flex-col items-center gap-2 hover:border-[#E3C56A] hover:bg-[#FBF3DE] transition-all group disabled:opacity-50"
               >
                 <FiBookOpen className="text-[#B8860B]" size={22} />
                 <span className="font-semibold text-sm text-neutral-800">View Booking</span>
               </motion.button>
               <motion.button
-                whileTap={{ scale: 0.96 }}
-                onClick={() => router.push(`/request/booking/${bookingId}/track`)}
-                className="bg-gradient-to-r from-[#E3C56A] to-[#B8860B] rounded-2xl py-4 px-4 flex flex-col items-center gap-2 shadow-lg"
+                whileTap={{ scale: bookingId ? 0.96 : 1 }}
+                disabled={!bookingId}
+                onClick={() => bookingId && router.push(`/request/booking/${bookingId}/track`)}
+                className="bg-gradient-to-r from-[#E3C56A] to-[#B8860B] rounded-2xl py-4 px-4 flex flex-col items-center gap-2 shadow-lg disabled:opacity-50"
               >
                 <FiNavigation className="text-white" size={22} />
                 <span className="font-semibold text-sm text-white">Track Provider</span>
@@ -367,13 +381,43 @@ function BookingSuccessContent() {
               transition={{ delay: 0.45 }}
               className="flex gap-3"
             >
-              <button className="flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl bg-white border border-neutral-200 text-neutral-600 text-sm font-medium hover:bg-neutral-50 transition-colors">
+              <button
+                onClick={() => {
+                  if (navigator.share) {
+                    navigator.share({
+                      title: "ServiceHub Booking Receipt",
+                      text: `Booking ID: ${bookingParam}${invoiceQuery.data ? ` | Invoice: ${invoiceQuery.data.invoiceNumber}` : ""}`,
+                    }).catch(() => { });
+                  } else {
+                    handleCopyId();
+                    toast.success("Booking reference copied to clipboard!");
+                  }
+                }}
+                className="flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl bg-white border border-neutral-200 text-neutral-600 text-sm font-medium hover:bg-neutral-50 transition-colors"
+              >
                 <FiShare2 size={16} />
                 Share Receipt
               </button>
-              <button className="flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl bg-white border border-neutral-200 text-neutral-600 text-sm font-medium hover:bg-neutral-50 transition-colors">
+              <button
+                onClick={async () => {
+                  if (!bookingId) {
+                    toast.error("Invoice PDF requires a valid booking ID.");
+                    return;
+                  }
+                  try {
+                    await downloadInvoicePdfByBooking(
+                      bookingId,
+                      `${invoiceQuery.data?.invoiceNumber || "servicehub-invoice"}.pdf`
+                    );
+                    toast.success("Invoice PDF downloaded!");
+                  } catch {
+                    toast.error("Invoice not generated yet. Complete payment first.");
+                  }
+                }}
+                className="flex-1 flex items-center justify-center gap-2 py-3 rounded-2xl bg-white border border-neutral-200 text-neutral-700 text-sm font-semibold hover:bg-neutral-50 transition-colors"
+              >
                 <FiDownload size={16} />
-                Download PDF
+                Download Invoice PDF
               </button>
             </motion.div>
 

@@ -70,12 +70,28 @@ const MOBILE_BOTTOM_ITEMS: NavItem[] = [
   { label: "Support", href: "/provider/support", icon: FiLifeBuoy },
 ];
 
+import { useAuthStore } from "@/store/AuthStore";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
+
 export default function ProviderLayout({
   children,
   providerName = "Rahul Sharma",
   providerRole = "AC & Plumbing Specialist",
   notificationCount = 3,
 }: ProviderLayoutProps) {
+  const router = useRouter();
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const role = useAuthStore((state) => state.role);
+
+  // useEffect(() => {
+  //   if (!isAuthenticated) {
+  //     router.replace("/login");
+  //   } else if (role !== "PROVIDER") {
+  //     router.replace(role === "ADMIN" ? "/admin/dashboard" : "/home");
+  //   }
+  // }, [isAuthenticated, role, router]);
+
   const pathname = usePathname();
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);

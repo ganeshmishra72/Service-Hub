@@ -26,10 +26,17 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import ProviderLayout from "../Layout";
-import toast from "react-hot-toast";
+import { useProviderBookings, useBookingHistory } from "@/hooks/BookingHooks";
+import { useMyProviderProfile } from "@/hooks/ProviderHooks";
+import { useProviderReviews } from "@/hooks/ReviewHooks";
+import { useServices } from "@/hooks/ServiceHook";
+import { useQueries } from "@tanstack/react-query";
+import { getBookingHistory } from "@/service/BookingService";
+import type { BookingResponse } from "@/types/booking";
 
 export interface HistoricalJob {
   id: string;
+  bookingId: string;
   invoiceId: string;
   customerName: string;
   customerPhone: string;
@@ -41,166 +48,22 @@ export interface HistoricalJob {
   amount: number;
   status: "Completed" | "Cancelled";
   cancellationReason?: string;
-  rating: number | null; // 1 to 5, or null if cancelled
+  rating: number | null; // 1 to 5, or null if none published
   reviewComment?: string;
-  laborCharge: number;
-  materialsTotal: number;
-  materialsSummary: string;
-  durationMinutes: number;
-  beforePhoto?: string;
-  afterPhoto?: string;
+  problemImageUrl?: string | null;
 }
 
-const HISTORICAL_JOBS: HistoricalJob[] = [
-  {
-    id: "JOB-9102",
-    invoiceId: "INV-2026-8942",
-    customerName: "Aarav Patel",
-    customerPhone: "+91 98123 45678",
-    customerAddress: "Flat 402, Lotus Greens, Sector 78, Noida",
-    serviceName: "Split AC Deep Cleaning & Copper Pipe Brazing",
-    category: "AC Repair",
-    date: "2026-10-06",
-    completedTime: "16:45 PM",
-    amount: 3250,
-    status: "Completed",
-    rating: 5,
-    reviewComment: "Superb workmanship! Fixed the leak in 2 hours and AC is cooling like brand new.",
-    laborCharge: 1200,
-    materialsTotal: 1750,
-    materialsSummary: "R-32 gas top-up (450g), flare nuts, brass union",
-    durationMinutes: 130,
-    beforePhoto: "https://images.unsplash.com/photo-1581092160607-ee22621dd758?w=300&auto=format&fit=crop&q=80",
-    afterPhoto: "https://images.unsplash.com/photo-1581092335397-9583fe92d232?w=300&auto=format&fit=crop&q=80",
-  },
-  {
-    id: "JOB-9098",
-    invoiceId: "INV-2026-8910",
-    customerName: "Pooja Verma",
-    customerPhone: "+91 99887 11223",
-    customerAddress: "Villa 12, Stellar Kings Court, Sector 50, Noida",
-    serviceName: "Concealed Pipe Hydrostatic Leak Detection",
-    category: "Plumbing",
-    date: "2026-10-05",
-    completedTime: "13:10 PM",
-    amount: 1850,
-    status: "Completed",
-    rating: 4.8,
-    reviewComment: "Detected the internal wall moisture point accurately without breaking unnecessary tiles.",
-    laborCharge: 1100,
-    materialsTotal: 650,
-    materialsSummary: "Sealant epoxy putty, replacement CPVC elbow",
-    durationMinutes: 90,
-    beforePhoto: "https://images.unsplash.com/photo-1584622650111-993a426fbf0a?w=300&auto=format&fit=crop&q=80",
-    afterPhoto: "https://images.unsplash.com/photo-1585314062340-f1a5a7c9328d?w=300&auto=format&fit=crop&q=80",
-  },
-  {
-    id: "JOB-9081",
-    invoiceId: "INV-2026-8865",
-    customerName: "Vikram Malhotra",
-    customerPhone: "+91 97110 33445",
-    customerAddress: "Tower 4, Mahagun Moderne, Sector 78, Noida",
-    serviceName: "Main MCB Tripping & Inverter Wiring Overhaul",
-    category: "Electrical",
-    date: "2026-10-04",
-    completedTime: "18:20 PM",
-    amount: 2200,
-    status: "Completed",
-    rating: 5,
-    reviewComment: "Punctual and very neat electrical cabling. Tripping problem permanently solved.",
-    laborCharge: 1400,
-    materialsTotal: 800,
-    materialsSummary: "Schneider 40A double pole MCB & 4 sqmm copper wire",
-    durationMinutes: 105,
-    beforePhoto: "https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=300&auto=format&fit=crop&q=80",
-    afterPhoto: "https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=300&auto=format&fit=crop&q=80",
-  },
-  {
-    id: "JOB-9075",
-    invoiceId: "INV-2026-8840",
-    customerName: "Sunil Kapoor",
-    customerPhone: "+91 98223 99887",
-    customerAddress: "Block C-24, Sector 44, Noida",
-    serviceName: "RO Water Purifier Filter & Membrane Replacement",
-    category: "Appliance Repair",
-    date: "2026-10-03",
-    completedTime: "11:30 AM",
-    amount: 0,
-    status: "Cancelled",
-    cancellationReason: "Customer requested cancellation as landlord had already called OEM brand service.",
-    rating: null,
-    laborCharge: 0,
-    materialsTotal: 0,
-    materialsSummary: "None",
-    durationMinutes: 0,
-  },
-  {
-    id: "JOB-9062",
-    invoiceId: "INV-2026-8812",
-    customerName: "Meenakshi Sundaram",
-    customerPhone: "+91 94440 12345",
-    customerAddress: "B-103, ATS Greens Village, Sector 93A, Noida",
-    serviceName: "Bathroom Shower Diverter & Jaquar Spindle Fitting",
-    category: "Plumbing",
-    date: "2026-10-01",
-    completedTime: "15:00 PM",
-    amount: 1450,
-    status: "Completed",
-    rating: 4.5,
-    reviewComment: "Quick fix. Shower pressure is restored to full force.",
-    laborCharge: 850,
-    materialsTotal: 600,
-    materialsSummary: "OEM Brass cartridge spindle",
-    durationMinutes: 65,
-  },
-  {
-    id: "JOB-9050",
-    invoiceId: "INV-2026-8790",
-    customerName: "Karan Johar",
-    customerPhone: "+91 98700 55441",
-    customerAddress: "A-50, Sector 15A, Noida",
-    serviceName: "Window AC Compressor Capacitor Replacement",
-    category: "AC Repair",
-    date: "2026-09-29",
-    completedTime: "14:15 PM",
-    amount: 0,
-    status: "Cancelled",
-    cancellationReason: "Customer was unavailable at scheduled time due to sudden medical emergency.",
-    rating: null,
-    laborCharge: 0,
-    materialsTotal: 0,
-    materialsSummary: "None",
-    durationMinutes: 0,
-  },
-  {
-    id: "JOB-9041",
-    invoiceId: "INV-2026-8755",
-    customerName: "Ananya Deshmukh",
-    customerPhone: "+91 98330 67890",
-    customerAddress: "Flat 804, Eldeco Utopia, Sector 93A, Noida",
-    serviceName: "Kitchen Modular Cabinet Hinge & Soft-close Fix",
-    category: "Carpentry",
-    date: "2026-09-28",
-    completedTime: "17:40 PM",
-    amount: 1650,
-    status: "Completed",
-    rating: 5,
-    reviewComment: "Very polite technician. Aligned all 6 cabinet shutters perfectly.",
-    laborCharge: 950,
-    materialsTotal: 700,
-    materialsSummary: "Hettich soft-close hydraulic hinges (4 pairs)",
-    durationMinutes: 80,
-  },
-];
+const TERMINAL_STATUSES = new Set(["COMPLETED", "CANCELLED", "REJECTED", "FAILED"]);
 
-const CATEGORIES = [
-  "All Services",
-  "AC Repair",
-  "Plumbing",
-  "Electrical",
-  "Appliance Repair",
-  "Carpentry",
-];
+function formatDate(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+}
+
+function formatTime(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "—" : d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+}
 
 const STATUS_OPTIONS = ["All Statuses", "Completed", "Cancelled"];
 
@@ -219,31 +82,108 @@ export default function ProviderJobHistory() {
   const [selectedDateRange, setSelectedDateRange] = useState("all");
   const [activeJobModal, setActiveJobModal] = useState<HistoricalJob | null>(null);
 
-  // Filtered Job List
+  const bookingsQuery = useProviderBookings();
+  const profileQuery = useMyProviderProfile();
+  const servicesQuery = useServices();
+  const reviewsQuery = useProviderReviews(profileQuery.data?.id ?? null);
+
+  const serviceById = useMemo(() => {
+    const map = new Map<string, { name: string; category: string }>();
+    (Array.isArray(servicesQuery.data) ? servicesQuery.data : []).forEach((s) =>
+      map.set(String(s.id), { name: s.name, category: s.categoryName ?? "—" })
+    );
+    return map;
+  }, [servicesQuery.data]);
+
+  const reviewByBookingId = useMemo(() => {
+    const map = new Map<string, { rating: number; comment?: string }>();
+    (reviewsQuery.data?.content ?? []).forEach((r) =>
+      map.set(r.bookingId, { rating: r.rating, comment: r.comment ?? undefined })
+    );
+    return map;
+  }, [reviewsQuery.data]);
+
+  const terminalBookings = useMemo(
+    () => (bookingsQuery.data ?? []).filter((b) => TERMINAL_STATUSES.has(b.status)),
+    [bookingsQuery.data]
+  );
+
+  // Real cancellation reasons from each booking's status-history notes.
+  const historyQueries = useQueries({
+    queries: terminalBookings.map((b) => ({
+      queryKey: ["bookings", b.id, "history"],
+      queryFn: () => getBookingHistory(b.id),
+      retry: 1 as const,
+      staleTime: 60_000,
+    })),
+  });
+
+  const jobs: HistoricalJob[] = useMemo(() => {
+    const reasons = new Map<string, string>();
+    terminalBookings.forEach((b, i) => {
+      const history = historyQueries[i]?.data ?? [];
+      const terminal = [...history].reverse().find((h) => TERMINAL_STATUSES.has(h.newStatus));
+      const note = (terminal ?? [...history].reverse()[0])?.note?.trim();
+      if (note) reasons.set(b.id, note);
+    });
+    return terminalBookings.map((b) => {
+      const svc = serviceById.get(b.serviceId);
+      const review = reviewByBookingId.get(b.id);
+      return {
+        id: b.id.slice(0, 8).toUpperCase(),
+        bookingId: b.id,
+        invoiceId: `BK-${b.id.slice(0, 8).toUpperCase()}`,
+        customerName: `Customer ${b.customerId.slice(0, 8)}`,
+        customerPhone: "—",
+        customerAddress: `Address ${b.addressId.slice(0, 8)}`,
+        serviceName: svc?.name ?? `Service ${b.serviceId.slice(0, 8)}`,
+        category: svc?.category ?? "—",
+        date: formatDate(b.scheduledAt),
+        completedTime: formatTime(b.updatedAt),
+        amount: b.finalPrice ?? b.estimatedPrice ?? 0,
+        status: (b.status === "COMPLETED" ? "Completed" : "Cancelled") as HistoricalJob["status"],
+        cancellationReason: b.status === "COMPLETED" ? undefined : reasons.get(b.id) ?? "Reason not recorded",
+        rating: review?.rating ?? null,
+        reviewComment: review?.comment,
+        problemImageUrl: b.problemImageUrl,
+      };
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [terminalBookings, serviceById, reviewByBookingId, historyQueries]);
+
+  const categories = useMemo(
+    () => ["All Services", ...Array.from(new Set(jobs.map((j) => j.category)))],
+    [jobs]
+  );
+
+  // Filtered Job List (real fields; date ranges computed from actual dates)
   const filteredJobs = useMemo(() => {
-    return HISTORICAL_JOBS.filter((job) => {
-      // Category filter
-      if (selectedCategory !== "All Services" && job.category !== selectedCategory) {
-        return false;
-      }
-      // Status filter
-      if (selectedStatus !== "All Statuses" && job.status !== selectedStatus) {
-        return false;
-      }
-      // Customer search query
+    const now = new Date();
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const weekStart = todayStart - 6 * 86400000;
+    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
+    const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1).getTime();
+    return jobs.filter((job) => {
+      if (selectedCategory !== "All Services" && job.category !== selectedCategory) return false;
+      if (selectedStatus !== "All Statuses" && job.status !== selectedStatus) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const matchesName = job.customerName.toLowerCase().includes(q);
-        const matchesId = job.id.toLowerCase().includes(q);
-        const matchesService = job.serviceName.toLowerCase().includes(q);
-        const matchesPhone = job.customerPhone.includes(q);
-        if (!matchesName && !matchesId && !matchesService && !matchesPhone) {
-          return false;
-        }
+        const src = terminalBookings.find((b) => b.id === job.bookingId);
+        const haystack = `${job.customerName} ${job.id} ${job.serviceName} ${src?.customerId ?? ""}`.toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      if (selectedDateRange !== "all") {
+        const src = terminalBookings.find((b) => b.id === job.bookingId);
+        const t = src ? new Date(src.updatedAt).getTime() : 0;
+        if (selectedDateRange === "today" && t < todayStart) return false;
+        if (selectedDateRange === "this-week" && t < weekStart) return false;
+        if (selectedDateRange === "this-month" && t < monthStart) return false;
+        if (selectedDateRange === "last-month" && (t < lastMonthStart || t >= monthStart)) return false;
       }
       return true;
     });
-  }, [searchQuery, selectedCategory, selectedStatus, selectedDateRange]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [jobs, searchQuery, selectedCategory, selectedStatus, selectedDateRange, terminalBookings]);
 
   const totalEarnedInHistory = useMemo(() => {
     return filteredJobs
@@ -305,7 +245,7 @@ export default function ProviderJobHistory() {
               <span className="text-2xl font-bold text-emerald-600">
                 {completedCount}
               </span>
-              <span className="text-xs text-slate-400">100% Verified</span>
+              <span className="text-xs text-slate-400">Live records</span>
             </div>
           </Card>
 
@@ -317,7 +257,7 @@ export default function ProviderJobHistory() {
               <span className="text-2xl font-bold text-indigo-600 dark:text-indigo-400">
                 ₹{totalEarnedInHistory.toLocaleString("en-IN")}
               </span>
-              <span className="text-xs text-slate-400">Paid out</span>
+              <span className="text-xs text-slate-400">Recorded amounts</span>
             </div>
           </Card>
 
@@ -329,7 +269,7 @@ export default function ProviderJobHistory() {
               <span className="text-2xl font-bold text-slate-700 dark:text-neutral-300">
                 {cancelledCount}
               </span>
-              <span className="text-xs text-rose-500">Low cancel rate (1.8%)</span>
+              <span className="text-xs text-slate-400">Live records</span>
             </div>
           </Card>
         </div>
@@ -364,7 +304,7 @@ export default function ProviderJobHistory() {
                 onChange={(e) => setSelectedCategory(e.target.value)}
                 className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium dark:border-white/10 dark:bg-neutral-800"
               >
-                {CATEGORIES.map((cat) => (
+                {categories.map((cat) => (
                   <option key={cat} value={cat}>
                     {cat}
                   </option>
@@ -578,34 +518,21 @@ export default function ProviderJobHistory() {
                     </div>
                   </div>
 
-                  {/* Financial Breakdown */}
+                  {/* Financial Breakdown (recorded amounts only) */}
                   <div className="rounded-2xl border border-slate-100 p-4 dark:border-white/5">
                     <h4 className="font-bold text-slate-900 dark:text-white">
-                      Financial Breakdown
+                      Recorded Amount
                     </h4>
                     <div className="mt-2 space-y-1.5">
-                      <div className="flex justify-between">
-                        <span className="text-slate-500">Labor Charge:</span>
-                        <span className="font-medium">
-                          ₹{activeJobModal.laborCharge.toLocaleString("en-IN")}
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-slate-500">Materials Total:</span>
-                        <span className="font-medium">
-                          ₹{activeJobModal.materialsTotal.toLocaleString("en-IN")}
-                        </span>
-                      </div>
-                      <div className="flex justify-between text-slate-400 text-[11px]">
-                        <span>Materials Itemized:</span>
-                        <span>{activeJobModal.materialsSummary}</span>
-                      </div>
                       <div className="flex justify-between border-t pt-2 font-bold text-slate-900 dark:text-white">
-                        <span>Total Paid by Customer:</span>
+                        <span>Recorded price:</span>
                         <span className="text-base text-indigo-600 dark:text-indigo-400">
                           ₹{activeJobModal.amount.toLocaleString("en-IN")}
                         </span>
                       </div>
+                      <p className="text-[11px] text-slate-400">
+                        Booking estimate/final price. Labor/material splits and payouts are not tracked.
+                      </p>
                     </div>
                   </div>
 
@@ -627,33 +554,19 @@ export default function ProviderJobHistory() {
                     </div>
                   )}
 
-                  {/* Before / After Photos if available */}
-                  {activeJobModal.beforePhoto && (
+                  {/* Problem photo if the customer attached one */}
+                  {activeJobModal.problemImageUrl && (
                     <div>
                       <h4 className="font-bold text-slate-900 dark:text-white">
-                        Work Verification Photos
+                        Problem Photo
                       </h4>
-                      <div className="mt-2 grid grid-cols-2 gap-3">
-                        <div>
-                          <p className="mb-1 text-[11px] font-semibold text-slate-400">
-                            Before Service
-                          </p>
-                          <img
-                            src={activeJobModal.beforePhoto}
-                            alt="Before"
-                            className="h-28 w-full rounded-xl object-cover ring-1 ring-slate-200 dark:ring-white/10"
-                          />
-                        </div>
-                        <div>
-                          <p className="mb-1 text-[11px] font-semibold text-slate-400">
-                            After Completion
-                          </p>
-                          <img
-                            src={activeJobModal.afterPhoto}
-                            alt="After"
-                            className="h-28 w-full rounded-xl object-cover ring-1 ring-slate-200 dark:ring-white/10"
-                          />
-                        </div>
+                      <div className="mt-2">
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={activeJobModal.problemImageUrl}
+                          alt="Problem"
+                          className="h-28 w-full rounded-xl object-cover ring-1 ring-slate-200 dark:ring-white/10"
+                        />
                       </div>
                     </div>
                   )}
@@ -668,13 +581,13 @@ export default function ProviderJobHistory() {
                   >
                     Close
                   </Button>
-                  <Link href={`/provider/invoice`}>
+                  <Link href={`/provider/requestdetails?id=${activeJobModal.bookingId}`}>
                     <Button
                       size="sm"
                       className="bg-indigo-600 text-white hover:bg-indigo-700"
                     >
                       <FiFileText className="mr-1.5 h-3.5 w-3.5" />
-                      View Invoice ({activeJobModal.invoiceId})
+                      View Booking ({activeJobModal.invoiceId})
                     </Button>
                   </Link>
                 </div>

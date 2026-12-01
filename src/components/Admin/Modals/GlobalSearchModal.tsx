@@ -13,9 +13,10 @@ import {
   FiUser,
   FiX,
 } from "react-icons/fi";
-import { LIVE_BOOKINGS_DATA } from "@/lib/admin-mock-data";
-import { PROVIDERS } from "@/lib/providers-data";
-import { SERVICES } from "@/lib/services-data";
+import { useRouter } from "next/navigation";
+import { useAdminBookings } from "@/hooks/AdminHooks";
+import { useAllProviders } from "@/hooks/ProviderHooks";
+import { useServices } from "@/hooks/ServiceHook";
 import { Badge } from "@/components/ui/badge";
 
 interface GlobalSearchModalProps {
@@ -30,6 +31,10 @@ export default function GlobalSearchModal({
   onSelectBooking,
 }: GlobalSearchModalProps) {
   const [query, setQuery] = useState("");
+  const router = useRouter();
+  const bookingsQuery = useAdminBookings();
+  const providersQuery = useAllProviders();
+  const servicesQuery = useServices();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -45,34 +50,40 @@ export default function GlobalSearchModal({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isOpen, onClose]);
 
-  // Search matches
+  // Search matches (live records only)
   const lower = query.toLowerCase().trim();
 
-  const matchedBookings = lower
-    ? LIVE_BOOKINGS_DATA.filter(
-        (b) =>
-          b.id.toLowerCase().includes(lower) ||
-          b.customerName.toLowerCase().includes(lower) ||
-          b.serviceName.toLowerCase().includes(lower) ||
-          (b.providerName && b.providerName.toLowerCase().includes(lower))
-      )
-    : LIVE_BOOKINGS_DATA.slice(0, 3);
+  const allBookings = bookingsQuery.data ?? [];
+  const allProviders = providersQuery.data ?? [];
+  const allServices = Array.isArray(servicesQuery.data) ? servicesQuery.data : [];
 
-  const matchedProviders = lower
-    ? PROVIDERS.filter(
-        (p) =>
-          p.name.toLowerCase().includes(lower) ||
-          p.specialty.toLowerCase().includes(lower)
-      )
-    : PROVIDERS.slice(0, 2);
+  const matchBooking = (b: (typeof allBookings)[number]) =>
+    !lower ||
+    b.id.toLowerCase().includes(lower) ||
+    b.customerId.toLowerCase().includes(lower) ||
+    b.serviceId.toLowerCase().includes(lower) ||
+    (b.providerId ?? "").toLowerCase().includes(lower) ||
+    b.status.toLowerCase().includes(lower);
 
-  const matchedServices = lower
-    ? SERVICES.filter(
-        (s) =>
-          s.name.toLowerCase().includes(lower) ||
-          s.description.toLowerCase().includes(lower)
-      )
-    : SERVICES.slice(0, 2);
+  const matchProvider = (p: (typeof allProviders)[number]) =>
+    !lower ||
+    `${p.firstName} ${p.lastName}`.toLowerCase().includes(lower) ||
+    (p.phone ?? "").includes(lower) ||
+    p.id.toLowerCase().includes(lower);
+
+  const matchService = (s: (typeof allServices)[number]) =>
+    !lower ||
+    s.name.toLowerCase().includes(lower) ||
+    (s.description ?? "").toLowerCase().includes(lower);
+
+  const matchedBookings = allBookings.filter(matchBooking).slice(0, 5);
+  const matchedProviders = allProviders.filter(matchProvider).slice(0, 5);
+  const matchedServices = allServices.filter(matchService).slice(0, 5);
+
+  const go = (href: string) => {
+    onClose();
+    router.push(href);
+  };
 
   return (
     <AnimatePresence>
@@ -133,7 +144,7 @@ export default function GlobalSearchModal({
                         key={b.id}
                         onClick={() => {
                           onSelectBooking?.(b.id);
-                          onClose();
+                          go("/admin/bookings");
                         }}
                         className="group flex cursor-pointer items-center justify-between rounded-2xl border border-slate-100 bg-slate-50/70 p-3 transition hover:border-indigo-200 hover:bg-indigo-50/50 dark:border-white/5 dark:bg-white/[0.02] dark:hover:border-indigo-500/30 dark:hover:bg-indigo-500/10"
                       >
@@ -144,20 +155,20 @@ export default function GlobalSearchModal({
                           <div>
                             <div className="flex items-center gap-2">
                               <span className="font-mono font-bold text-slate-900 dark:text-white">
-                                #{b.id}
+                                #{b.id.slice(0, 8).toUpperCase()}
                               </span>
                               <Badge className="bg-slate-200/80 text-slate-800 text-[10px] dark:bg-white/10 dark:text-neutral-200">
-                                {b.status}
+                                {b.status.replaceAll("_", " ")}
                               </Badge>
                             </div>
                             <p className="text-slate-600 dark:text-neutral-400">
-                              {b.serviceName} • {b.customerName} ({b.location.area})
+                              Service {b.serviceId.slice(0, 8)} • Customer {b.customerId.slice(0, 8)}
                             </p>
                           </div>
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="font-mono font-bold text-slate-900 dark:text-white">
-                            ₹{b.totalAmount}
+                            ₹{(b.finalPrice ?? b.estimatedPrice ?? 0).toLocaleString("en-IN")}
                           </span>
                           <FiArrowRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-400" />
                         </div>
@@ -177,7 +188,8 @@ export default function GlobalSearchModal({
                     {matchedProviders.map((p) => (
                       <div
                         key={p.id}
-                        className="group flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50/70 p-3 dark:border-white/5 dark:bg-white/[0.02]"
+                        onClick={() => go("/admin/providers")}
+                        className="group flex cursor-pointer items-center justify-between rounded-2xl border border-slate-100 bg-slate-50/70 p-3 dark:border-white/5 dark:bg-white/[0.02]"
                       >
                         <div className="flex items-center gap-3">
                           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300">
@@ -185,15 +197,15 @@ export default function GlobalSearchModal({
                           </div>
                           <div>
                             <p className="font-bold text-slate-900 dark:text-white">
-                              {p.name} ({p.specialty})
+                              {p.firstName} {p.lastName}
                             </p>
                             <p className="text-slate-500">
-                              ⭐ {p.rating} ({p.reviews} reviews) • {p.jobs} jobs completed
+                              {p.verificationStatus} • {p.availability ? "Available" : "Offline"}
                             </p>
                           </div>
                         </div>
                         <Badge className="bg-emerald-50 text-emerald-700 text-[10px] dark:bg-emerald-500/15 dark:text-emerald-300">
-                          {p.badge}
+                          {p.phone || "No phone"}
                         </Badge>
                       </div>
                     ))}
@@ -211,7 +223,8 @@ export default function GlobalSearchModal({
                     {matchedServices.map((s) => (
                       <div
                         key={s.id}
-                        className="flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50/70 p-3 dark:border-white/5 dark:bg-white/[0.02]"
+                        onClick={() => go("/admin/services")}
+                        className="flex cursor-pointer items-center justify-between rounded-2xl border border-slate-100 bg-slate-50/70 p-3 dark:border-white/5 dark:bg-white/[0.02]"
                       >
                         <div className="flex items-center gap-3">
                           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300">
@@ -221,11 +234,11 @@ export default function GlobalSearchModal({
                             <p className="font-bold text-slate-900 dark:text-white">
                               {s.name}
                             </p>
-                            <p className="text-slate-500">{s.description}</p>
+                            <p className="text-slate-500">{s.categoryName || "Catalog service"}</p>
                           </div>
                         </div>
                         <span className="font-mono font-bold text-slate-700 dark:text-neutral-300">
-                          From ₹{s.priceFrom}
+                          From ₹{s.basePrice}
                         </span>
                       </div>
                     ))}

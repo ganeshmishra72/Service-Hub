@@ -3,6 +3,8 @@
 
 import { useState } from "react";
 import { AnimatePresence, motion, type Variants } from "motion/react";
+import axios from "axios";
+import toast from "react-hot-toast";
 import {
   FiBellOff,
   FiCheckCircle,
@@ -16,6 +18,11 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import ProviderLayout from "./Layout";
+import { ErrorState, LoadingState } from "./Common/StateViews";
+import {
+  useProviderMatchingAvailability,
+  useUpdateProviderMatchingAvailability,
+} from "@/hooks/MatchingHooks";
 
 interface ProviderAvailabilityProps {
   /** Controlled value. If omitted, the component manages its own state. */
@@ -81,22 +88,57 @@ export default function ProviderAvailability({
   onChange,
 }: ProviderAvailabilityProps) {
   const [internalOnline, setInternalOnline] = useState<boolean>(true);
-  const [loading, setLoading] = useState<boolean>(false);
 
-  const online = onlineProp ?? internalOnline;
+  const availabilityQuery = useProviderMatchingAvailability();
+  const updateMutation = useUpdateProviderMatchingAvailability();
+  const loading = updateMutation.isPending;
+
+  // Controlled prop wins; otherwise use the server state; fall back to local default.
+  const online = onlineProp ?? availabilityQuery.data?.isOnline ?? internalOnline;
   const info = online ? ONLINE_INFO : OFFLINE_INFO;
 
   const handleToggle = (): void => {
     if (loading) return;
-    setLoading(true);
     const next = !online;
-    // TODO: connect availability update to backend
-    window.setTimeout(() => {
-      setInternalOnline(next);
-      onChange?.(next);
-      setLoading(false);
-    }, 700);
+    updateMutation.mutate(
+      { online: next, available: next },
+      {
+        onSuccess: () => {
+          setInternalOnline(next);
+          onChange?.(next);
+          toast.success(next ? "You are online" : "You are offline");
+        },
+        onError: (error) => {
+          const message = axios.isAxiosError(error)
+            ? (error.response?.data as { message?: string } | undefined)?.message ||
+              "Could not update availability"
+            : "Could not update availability";
+          toast.error(message);
+        },
+      }
+    );
   };
+
+  if (availabilityQuery.isLoading && onlineProp === undefined) {
+    return (
+      <ProviderLayout>
+        <LoadingState title="Loading availability..." description="Checking your matching status." />
+      </ProviderLayout>
+    );
+  }
+
+  if (availabilityQuery.isError && onlineProp === undefined) {
+    return (
+      <ProviderLayout>
+        <ErrorState
+          title="Could not load availability"
+          description="The location service is unreachable. Check that the backend is running and try again."
+          errorCode="ERR_AVAILABILITY_UNAVAILABLE"
+          onRetry={() => availabilityQuery.refetch()}
+        />
+      </ProviderLayout>
+    );
+  }
 
   return (
     <ProviderLayout>

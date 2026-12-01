@@ -3,6 +3,7 @@
 import React, { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion } from "motion/react";
+import axios from "axios";
 import {
   FiUser,
   FiTool,
@@ -19,34 +20,94 @@ import {
   FiArrowRight,
   FiInfo,
 } from "react-icons/fi";
-import { PROVIDERS } from "@/lib/providers-data";
-import { SERVICES } from "@/lib/services-data";
 import { FlowHeader } from "./FlowHeader";
+import { isUuid, readFunnelParams } from "@/lib/funnel-params";
+import { useCreateBooking } from "@/hooks/BookingHooks";
+import { useProviderById } from "@/hooks/ProviderHooks";
+import { useServices } from "@/hooks/ServiceHook";
+import { aiService } from "@/service/AIService";
 
 function BookingConfirmContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const providerId = searchParams.get("provider") || "p1";
-  const serviceId = searchParams.get("service") || "ac-service";
-  const provider = PROVIDERS.find((p) => p.id === providerId) || PROVIDERS[0];
-  const service = SERVICES.find((s) => s.id === serviceId) || SERVICES[0] || { name: "AC Service" };
+  const funnel = readFunnelParams(searchParams);
+  const providerId = funnel.provider || "p1";
+  const serviceId = funnel.service || "ac-service";
+  const providerQuery = useProviderById(isUuid(funnel.provider) ? funnel.provider : null);
+  const servicesQuery = useServices();
+  const service = (Array.isArray(servicesQuery.data) ? servicesQuery.data : []).find(
+    (s) => String(s.id) === funnel.service
+  );
+  const serviceName = service?.name ?? "Selected service";
+  const providerName = providerQuery.data
+    ? `${providerQuery.data.firstName} ${providerQuery.data.lastName}`.trim()
+    : null;
 
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [bookingError, setBookingError] = useState<string | null>(null);
+  const createBooking = useCreateBooking();
+
+  const handleConfirm = () => {
+    setBookingError(null);
+    if (!isUuid(funnel.service)) {
+      setBookingError("Select a real service from the catalog before confirming. Demo service IDs cannot be booked.");
+      return;
+    }
+    if (!isUuid(funnel.address)) {
+      setBookingError("Select a saved address before confirming so the provider knows where to go.");
+      return;
+    }
+    if (!funnel.scheduledAt || Number.isNaN(Date.parse(funnel.scheduledAt))) {
+      setBookingError("Pick a date and time for the service before confirming.");
+      return;
+    }
+    createBooking.mutate(
+      {
+        serviceId: funnel.service,
+        addressId: funnel.address,
+        scheduledAt: funnel.scheduledAt,
+        ...(funnel.description ? { problemDescription: funnel.description } : {}),
+      },
+      {
+        onSuccess: async (booking) => {
+          if (funnel.aiAnalysisId) {
+            try {
+              await aiService.linkAnalysisToBooking(funnel.aiAnalysisId, booking.id);
+            } catch (linkErr) {
+              console.warn("Failed to link AI analysis to booking:", linkErr);
+            }
+          }
+          router.push(
+            `/request/booking/payment?booking=${booking.id}&provider=${providerId}&service=${serviceId}&amount=${subtotal}`
+          );
+        },
+        onError: (error) => {
+          const message = axios.isAxiosError(error)
+            ? (error.response?.data as { message?: string } | undefined)?.message ||
+              "Could not create the booking. Try again."
+            : "Could not create the booking. Try again.";
+          setBookingError(message);
+        },
+      }
+    );
+  };
 
   const summaryItems = [
     {
       icon: <FiUser className="text-violet-500" />,
       bg: "bg-violet-50",
       label: "Provider",
-      value: provider.name,
-      sub: provider.specialty,
+      value: providerName ?? "No provider selected",
+      sub: providerQuery.data
+        ? `Verification: ${providerQuery.data.verificationStatus}`
+        : "Pick a provider from the live search results",
       editRoute: `/request/providers?service=${serviceId}`,
     },
     {
       icon: <FiTool className="text-amber-500" />,
       bg: "bg-amber-50",
       label: "Service",
-      value: typeof service.name === "string" ? service.name : "AC Service",
+      value: serviceName,
       sub: "Home Appliance",
       editRoute: `/request/select-service?service=${serviceId}`,
     },
@@ -112,30 +173,26 @@ function BookingConfirmContent() {
         </div>
       </motion.div>
 
-      {/* Provider Quick Summary */}
+      {/* Provider Quick Summary (live provider, if selected) */}
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
         className="mx-4 mt-4 bg-white rounded-2xl p-4 shadow-sm border border-neutral-100 flex items-center gap-4"
       >
-        <div className={`w-14 h-14 rounded-xl bg-gradient-to-br ${provider.avatarBg} flex items-center justify-center text-white font-black text-xl shrink-0`}>
-          {provider.initials}
+        <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-[#E3C56A] to-[#B8860B] flex items-center justify-center text-white font-black text-xl shrink-0">
+          {(providerName ?? "?").charAt(0).toUpperCase()}
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2">
-            <h3 className="font-bold text-neutral-900">{provider.name}</h3>
-            {provider.verified && <FiShield className="text-blue-500 fill-blue-100 shrink-0" size={14} />}
+            <h3 className="font-bold text-neutral-900">{providerName ?? "No provider selected"}</h3>
+            {providerQuery.data?.verificationStatus === "VERIFIED" && <FiShield className="text-blue-500 fill-blue-100 shrink-0" size={14} />}
           </div>
-          <p className="text-sm text-neutral-500 truncate">{provider.specialty}</p>
-          <div className="flex items-center gap-3 mt-1.5">
-            <div className="flex items-center gap-1 text-xs">
-              <FiStar className="text-amber-400 fill-amber-400" size={12} />
-              <span className="font-semibold text-neutral-900">{provider.rating}</span>
-              <span className="text-neutral-500">({provider.reviews})</span>
-            </div>
-            <span className={`text-xs font-semibold ${provider.availableColor}`}>{provider.available}</span>
-          </div>
+          <p className="text-sm text-neutral-500 truncate">
+            {providerQuery.data
+              ? `Verification: ${providerQuery.data.verificationStatus}`
+              : "Pick a provider from the live search results"}
+          </p>
         </div>
         <button
           onClick={() => router.push(`/request/providers?service=${serviceId}`)}
@@ -262,15 +319,21 @@ function BookingConfirmContent() {
             </div>
             <p className="text-xs text-neutral-400 text-right max-w-[160px]">Pay after service completed</p>
           </div>
+          {bookingError && (
+            <p role="alert" className="mb-3 rounded-xl bg-rose-50 px-4 py-2.5 text-sm font-medium text-rose-700">
+              {bookingError}
+            </p>
+          )}
           <motion.button
-            whileHover={{ scale: 1.01 }}
-            whileTap={{ scale: 0.98 }}
-            onClick={() => router.push(`/request/booking/payment?provider=${providerId}&service=${serviceId}&amount=${subtotal}`)}
-            className="w-full relative overflow-hidden group bg-gradient-to-r from-[#E3C56A] to-[#B8860B] text-white py-4 rounded-2xl font-bold text-lg shadow-lg flex items-center justify-center gap-2"
+            whileHover={{ scale: createBooking.isPending ? 1 : 1.01 }}
+            whileTap={{ scale: createBooking.isPending ? 1 : 0.98 }}
+            onClick={handleConfirm}
+            disabled={createBooking.isPending}
+            className="w-full relative overflow-hidden group bg-gradient-to-r from-[#E3C56A] to-[#B8860B] text-white py-4 rounded-2xl font-bold text-lg shadow-lg flex items-center justify-center gap-2 disabled:opacity-70"
           >
             <div className="absolute inset-0 bg-white/10 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700" />
-            Proceed to Payment
-            <FiArrowRight size={20} />
+            {createBooking.isPending ? "Creating booking..." : "Confirm Booking"}
+            {!createBooking.isPending && <FiArrowRight size={20} />}
           </motion.button>
         </div>
       </div>

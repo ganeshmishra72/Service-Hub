@@ -3,9 +3,10 @@ import axios from "axios";
 import toast from "react-hot-toast";
 import { jwtDecode } from "jwt-decode";
 
+import { getQueryClient } from "@/providers";
 import { useAuthStore } from "@/store/AuthStore";
 import { LoginRequestData, LoginResponseData, RegisterRequestData } from "@/lib/Types";
-import { login, logout, register } from "@/service/AuthService";
+import { login, logout, register, loginWithGoogle } from "@/service/AuthService";
 
 type JwtPayload = {
     sub?: string;
@@ -57,33 +58,68 @@ const useLogin = () => {
         },
 
         onError: (error) => {
-
-            console.error("========== LOGIN ERROR ==========");
-
             if (axios.isAxiosError(error)) {
-
-                console.error("Status:", error.response?.status);
-                console.error("Response:", error.response?.data);
-                console.error("Request URL:", error.config?.url);
-                console.error("Base URL:", error.config?.baseURL);
-                console.error("Request Method:", error.config?.method);
-                console.error("Request Data:", error.config?.data);
+                console.error("Login failed. Status:", error.response?.status);
 
                 const message =
                     error.response?.data?.message ||
                     error.response?.data?.error ||
-                    "Login Failed";
+                    (error.code === "ERR_CANCELED" ? "Login request was interrupted. Please try again." : "Login Failed");
 
                 toast.error(message);
-
             } else {
-
-                console.error(error);
                 toast.error("Something went wrong");
             }
         },
     });
 };
+export const useGoogleLogin = () => {
+    const loginData = useAuthStore((state) => state.loginData);
+    const setUser = useAuthStore((state) => state.setUser);
+
+    return useMutation({
+        mutationFn: (request: { idToken?: string; email: string; firstName?: string; lastName?: string; providerId?: string }) =>
+            loginWithGoogle(request),
+
+        onSuccess: (response) => {
+            const loginResponse = response.data;
+            loginData({
+                accessToken: loginResponse.accessToken,
+                refreshToken: loginResponse.refreshToken,
+                userId: loginResponse.userId,
+                email: loginResponse.email,
+                role: loginResponse.role,
+                expiresIn: loginResponse.expiresIn,
+                message: loginResponse.message,
+            });
+
+            setUser({
+                id: loginResponse.userId,
+                email: loginResponse.email,
+                role: loginResponse.role,
+                firstName: loginResponse.firstName ?? "",
+                lastName: loginResponse.lastName ?? "",
+                phoneNumber: "",
+                message: "",
+            });
+
+            toast.success("Google Login Successful");
+        },
+
+        onError: (error) => {
+            if (axios.isAxiosError(error)) {
+                const message =
+                    error.response?.data?.message ||
+                    error.response?.data?.error ||
+                    "Google Login Failed";
+                toast.error(message);
+            } else {
+                toast.error("Something went wrong with Google Login");
+            }
+        },
+    });
+};
+
 const useRegister = () => {
 
     return useMutation({
@@ -122,7 +158,6 @@ const useRegister = () => {
         },
     });
 };
-
 const useLogout = () => {
 
     const logoutStore = useAuthStore(
@@ -131,36 +166,31 @@ const useLogout = () => {
 
     return useMutation({
 
-        mutationFn: (
-            refreshToken: string
-        ) =>
-            logout(refreshToken),
+        mutationFn: () => logout(),
 
         onSuccess: (response) => {
 
-            /**
-             * Clear Zustand authentication state
-             */
+            // Clear Zustand authentication state
             logoutStore();
 
+            // Clear React Query cache
+            getQueryClient().clear();
+
             toast.success(
-                response.message ||
-                "Logout Successful"
+                response.message || "Logout Successful"
             );
         },
 
         onError: (error) => {
 
-            console.error(
-                "Logout Error:",
-                error
-            );
+            console.error("Logout Error:", error);
 
-            /**
-             * Even if backend logout fails,
-             * clear local authentication state.
-             */
+            // Clear local authentication state
+            // even if backend logout fails
             logoutStore();
+
+            // Clear cached user data
+            getQueryClient().clear();
 
             if (axios.isAxiosError(error)) {
 
@@ -173,13 +203,10 @@ const useLogout = () => {
 
             } else {
 
-                toast.error(
-                    "Logout failed"
-                );
+                toast.error("Logout failed");
             }
         },
     });
 };
-
 
 export { useLogin, useRegister, useLogout };

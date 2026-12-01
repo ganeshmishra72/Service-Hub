@@ -1,235 +1,153 @@
-// components/Admin/Services/ServicesManagement.tsx
 "use client";
 
 import React, { useMemo, useState } from "react";
 import AdminLayout from "../Layout/AdminLayout";
-import { SERVICES, CATEGORIES, Service } from "@/lib/services-data";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { motion, AnimatePresence } from "motion/react";
 import {
-  FiCheck,
   FiCheckCircle,
-  FiDollarSign,
   FiEdit,
-  FiEye,
-  FiGrid,
   FiPlus,
   FiSearch,
-  FiStar,
-  FiTag,
-  FiToggleLeft,
-  FiToggleRight,
   FiTool,
   FiTrash2,
-  FiUsers,
   FiX,
-  FiZap,
+  FiLoader,
 } from "react-icons/fi";
-
-export interface AdminServiceRecord {
-  id: string;
-  name: string;
-  categoryId: string;
-  description: string;
-  priceFrom: number;
-  rating: number;
-  providersCount: number;
-  bookingsCount: number;
-  status: "ENABLED" | "DISABLED";
-  availabilityType: "INSTANT_AND_SCHEDULED" | "SCHEDULED_ONLY";
-  popular?: boolean;
-}
-
-const INITIAL_ADMIN_SERVICES: AdminServiceRecord[] = [
-  {
-    id: "ac-service",
-    name: "AC Deep Jet Cleaning & Gas Refill",
-    categoryId: "ac-appliance",
-    description: "High-pressure indoor unit jet pump wash, gas leak detection, and condenser cleaning.",
-    priceFrom: 399,
-    rating: 4.85,
-    providersCount: 142,
-    bookingsCount: 2840,
-    status: "ENABLED",
-    availabilityType: "INSTANT_AND_SCHEDULED",
-    popular: true,
-  },
-  {
-    id: "pipe-leakage-repair",
-    name: "Pipe Leakage & Diverter Valve Replacement",
-    categoryId: "plumbing",
-    description: "Master bathroom plumbing diagnostics, pipe joint soldering, and concealed diverter fixes.",
-    priceFrom: 299,
-    rating: 4.78,
-    providersCount: 98,
-    bookingsCount: 1950,
-    status: "ENABLED",
-    availabilityType: "INSTANT_AND_SCHEDULED",
-    popular: true,
-  },
-  {
-    id: "switch-socket-fix",
-    name: "MCB Tripping & Electrical Short Circuit Fix",
-    categoryId: "electrical",
-    description: "Main distribution board diagnostics, wiring short circuit isolation, and switch replacement.",
-    priceFrom: 199,
-    rating: 4.9,
-    providersCount: 115,
-    bookingsCount: 2100,
-    status: "ENABLED",
-    availabilityType: "INSTANT_AND_SCHEDULED",
-    popular: true,
-  },
-  {
-    id: "home-cleaning",
-    name: "Full Home Deep Cleaning & Sanitization",
-    categoryId: "cleaning",
-    description: "Multi-room deep machine scrub, kitchen degreasing, bathroom descaling, and balcony wash.",
-    priceFrom: 1499,
-    rating: 4.92,
-    providersCount: 64,
-    bookingsCount: 1420,
-    status: "ENABLED",
-    availabilityType: "SCHEDULED_ONLY",
-    popular: true,
-  },
-  {
-    id: "furniture-assembly",
-    name: "Modular Bed & Wardrobe Assembly",
-    categoryId: "carpentry",
-    description: "Expert alignment and hardware fastening for flat-pack furniture and custom cabinetry.",
-    priceFrom: 499,
-    rating: 4.65,
-    providersCount: 48,
-    bookingsCount: 890,
-    status: "ENABLED",
-    availabilityType: "SCHEDULED_ONLY",
-  },
-  {
-    id: "ro-installation",
-    name: "7-Stage RO Purifier Servicing & Membrane",
-    categoryId: "ro-water-purifier",
-    description: "Complete filter set replacement, sediment clean, membrane change, and TDS calibration.",
-    priceFrom: 599,
-    rating: 4.75,
-    providersCount: 76,
-    bookingsCount: 1340,
-    status: "ENABLED",
-    availabilityType: "INSTANT_AND_SCHEDULED",
-  },
-];
+ 
+import { ServiceResponse } from "@/types/service";
+import { useCreateService, useDeleteService, useServices, useUpdateService } from "@/hooks/ServiceHook";
+import { useCategories } from "@/hooks/CategoryHook";
 
 export default function ServicesManagement() {
-  const [services, setServices] = useState<AdminServiceRecord[]>(INITIAL_ADMIN_SERVICES);
-  const [selectedCategory, setSelectedCategory] = useState("ALL");
+  const [selectedCategoryId, setSelectedCategoryId] = useState("ALL");
   const [search, setSearch] = useState("");
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
+  // React Query Hooks
+  const { data: services = [], isLoading: isServicesLoading, isError } = useServices(
+    undefined,
+    selectedCategoryId !== "ALL" ? selectedCategoryId : undefined
+  );
+  const { data: categories = [] } = useCategories();
+
+  const createMutation = useCreateService();
+  const updateMutation = useUpdateService();
+  const deleteMutation = useDeleteService();
+
   // Add / Edit Modal State
   const [isEditorOpen, setIsEditorOpen] = useState(false);
-  const [editingService, setEditingService] = useState<AdminServiceRecord | null>(null);
+  const [editingService, setEditingService] = useState<ServiceResponse | null>(null);
+  
+  // Form Fields mapped to CreateServiceRequest & UpdateServiceRequest
   const [formName, setFormName] = useState("");
-  const [formCategory, setFormCategory] = useState("plumbing");
-  const [formPrice, setFormPrice] = useState("399");
+  const [formCategoryId, setFormCategoryId] = useState("");
+  const [formPrice, setFormPrice] = useState("");
   const [formDesc, setFormDesc] = useState("");
-  const [formAvailability, setFormAvailability] = useState<"INSTANT_AND_SCHEDULED" | "SCHEDULED_ONLY">("INSTANT_AND_SCHEDULED");
+  const [formDuration, setFormDuration] = useState("60");
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(null), 3000);
   };
 
-  const handleToggleStatus = (id: string) => {
-    setServices((prev) =>
-      prev.map((s) =>
-        s.id === id
-          ? { ...s, status: s.status === "ENABLED" ? "DISABLED" : "ENABLED" }
-          : s
-      )
+  const handleToggleStatus = (service: ServiceResponse) => {
+    updateMutation.mutate(
+      {
+        id: service.id,
+        data: { isActive: !service.isActive },
+      },
+      {
+        onSuccess: () => showToast(`Service active status updated to ${!service.isActive}.`),
+        onError: () => showToast("Failed to update service status."),
+      }
     );
-    showToast("Service availability status updated.");
   };
 
   const handleDeleteService = (id: string) => {
-    if (confirm("Are you sure you want to remove this service from the customer catalog?")) {
-      setServices((prev) => prev.filter((s) => s.id !== id));
-      showToast("Service removed from catalog.");
+    if (confirm("Are you sure you want to remove this service from the catalog?")) {
+      deleteMutation.mutate(id, {
+        onSuccess: () => showToast("Service removed successfully."),
+        onError: () => showToast("Failed to delete service."),
+      });
     }
   };
 
   const handleOpenAdd = () => {
     setEditingService(null);
     setFormName("");
-    setFormCategory("plumbing");
+    setFormCategoryId(categories[0]?.id || "");
     setFormPrice("299");
     setFormDesc("");
-    setFormAvailability("INSTANT_AND_SCHEDULED");
+    setFormDuration("60");
     setIsEditorOpen(true);
   };
 
-  const handleOpenEdit = (s: AdminServiceRecord) => {
+  const handleOpenEdit = (s: ServiceResponse) => {
     setEditingService(s);
     setFormName(s.name);
-    setFormCategory(s.categoryId);
-    setFormPrice(s.priceFrom.toString());
-    setFormDesc(s.description);
-    setFormAvailability(s.availabilityType);
+    setFormCategoryId(s.categoryId);
+    setFormPrice(s.basePrice.toString());
+    setFormDesc(s.description || "");
+    setFormDuration(s.estimatedDurationMinutes.toString());
     setIsEditorOpen(true);
   };
 
   const handleSaveService = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formName.trim()) return;
+    if (!formName.trim() || !formCategoryId) return;
 
     if (editingService) {
-      setServices((prev) =>
-        prev.map((s) =>
-          s.id === editingService.id
-            ? {
-                ...s,
-                name: formName,
-                categoryId: formCategory,
-                priceFrom: Number(formPrice) || s.priceFrom,
-                description: formDesc,
-                availabilityType: formAvailability,
-              }
-            : s
-        )
+      updateMutation.mutate(
+        {
+          id: editingService.id,
+          data: {
+            name: formName,
+            categoryId: formCategoryId,
+            basePrice: Number(formPrice),
+            description: formDesc,
+            estimatedDurationMinutes: Number(formDuration),
+          },
+        },
+        {
+          onSuccess: () => {
+            showToast(`Updated service "${formName}"`);
+            setIsEditorOpen(false);
+          },
+          onError: () => showToast("Failed to update service."),
+        }
       );
-      showToast(`Updated service "${formName}"`);
     } else {
-      const newService: AdminServiceRecord = {
-        id: `svc-${Date.now()}`,
-        name: formName,
-        categoryId: formCategory,
-        description: formDesc,
-        priceFrom: Number(formPrice) || 299,
-        rating: 5.0,
-        providersCount: 12,
-        bookingsCount: 0,
-        status: "ENABLED",
-        availabilityType: formAvailability,
-      };
-      setServices((prev) => [newService, ...prev]);
-      showToast(`Created new service SKU "${formName}"`);
+      createMutation.mutate(
+        {
+          name: formName,
+          categoryId: formCategoryId,
+          basePrice: Number(formPrice),
+          description: formDesc,
+          estimatedDurationMinutes: Number(formDuration),
+        },
+        {
+          onSuccess: () => {
+            showToast(`Created new service SKU "${formName}"`);
+            setIsEditorOpen(false);
+          },
+          onError: () => showToast("Failed to create service."),
+        }
+      );
     }
-
-    setIsEditorOpen(false);
   };
 
-  const filtered = useMemo(() => {
+  const filteredServices = useMemo(() => {
     return services.filter((s) => {
-      const matchCat =
-        selectedCategory === "ALL" || s.categoryId === selectedCategory;
-      const matchSearch =
+      return (
         !search.trim() ||
         s.name.toLowerCase().includes(search.toLowerCase()) ||
-        s.description.toLowerCase().includes(search.toLowerCase());
-      return matchCat && matchSearch;
+        (s.description && s.description.toLowerCase().includes(search.toLowerCase()))
+      );
     });
-  }, [services, selectedCategory, search]);
+  }, [services, search]);
 
   return (
     <AdminLayout>
@@ -257,7 +175,7 @@ export default function ServicesManagement() {
               Services & Catalog Management
             </h1>
             <p className="text-xs text-slate-500 dark:text-neutral-400 sm:text-sm">
-              Manage base quotes, categories, instant on-demand toggles, and partner allocation per service SKU.
+              Manage base quotes, categories, duration, and pricing directly from live services catalog.
             </p>
           </div>
 
@@ -291,12 +209,12 @@ export default function ServicesManagement() {
 
               {/* Category Filter */}
               <select
-                value={selectedCategory}
-                onChange={(e) => setSelectedCategory(e.target.value)}
+                value={selectedCategoryId}
+                onChange={(e) => setSelectedCategoryId(e.target.value)}
                 className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold outline-none focus:border-indigo-400 dark:border-white/10 dark:bg-neutral-800"
               >
                 <option value="ALL">All Categories</option>
-                {CATEGORIES.map((c) => (
+                {categories.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.name}
                   </option>
@@ -309,120 +227,125 @@ export default function ServicesManagement() {
         {/* Services Data Table */}
         <Card className="border border-slate-200/80 bg-white/90 p-5 shadow-xs dark:border-white/10 dark:bg-neutral-900/80">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200/80 bg-slate-50 text-[11px] font-bold text-slate-500 uppercase dark:border-white/10 dark:bg-neutral-800/50 dark:text-neutral-400">
-                  <th className="py-3 px-4">Service</th>
-                  <th className="py-3 px-4">Category</th>
-                  <th className="py-3 px-4 text-center">Active Providers</th>
-                  <th className="py-3 px-4 text-center">Lifetime Bookings</th>
-                  <th className="py-3 px-4 text-right">Starting Price</th>
-                  <th className="py-3 px-4">Fulfillment Mode</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4 text-center">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-                {filtered.map((s) => (
-                  <tr
-                    key={s.id}
-                    className="group transition-colors hover:bg-slate-50/70 dark:hover:bg-white/[0.02]"
-                  >
-                    {/* Service Name & Desc */}
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 font-bold dark:bg-indigo-500/15 dark:text-indigo-400">
-                          <FiTool className="h-4 w-4" />
-                        </div>
-                        <div>
-                          <p className="font-bold text-slate-900 dark:text-white">
-                            {s.name}
-                          </p>
-                          <span className="text-[10px] text-slate-400 truncate max-w-[220px] block">
-                            {s.description}
-                          </span>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* Category */}
-                    <td className="py-3 px-4">
-                      <Badge variant="outline" className="text-[10px] uppercase font-semibold">
-                        {s.categoryId}
-                      </Badge>
-                    </td>
-
-                    {/* Providers */}
-                    <td className="py-3 px-4 text-center font-bold text-slate-800 dark:text-neutral-200">
-                      {s.providersCount} Techs
-                    </td>
-
-                    {/* Bookings */}
-                    <td className="py-3 px-4 text-center font-mono font-bold text-slate-900 dark:text-white">
-                      {s.bookingsCount.toLocaleString()}
-                    </td>
-
-                    {/* Price */}
-                    <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                      ₹{s.priceFrom}
-                    </td>
-
-                    {/* Mode */}
-                    <td className="py-3 px-4 text-[11px] text-slate-600 dark:text-neutral-300">
-                      {s.availabilityType === "INSTANT_AND_SCHEDULED" ? (
-                        <span className="text-emerald-600 font-medium">⚡ Instant + Schedule</span>
-                      ) : (
-                        <span className="text-slate-500">📅 Scheduled Only</span>
-                      )}
-                    </td>
-
-                    {/* Status */}
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleStatus(s.id)}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold transition ${
-                          s.status === "ENABLED"
-                            ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300"
-                            : "bg-slate-200 text-slate-700 hover:bg-slate-300 dark:bg-neutral-800 dark:text-neutral-400"
-                        }`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${
-                            s.status === "ENABLED" ? "bg-emerald-500" : "bg-slate-400"
-                          }`}
-                        />
-                        {s.status}
-                      </button>
-                    </td>
-
-                    {/* Actions */}
-                    <td className="py-3 px-4 text-center whitespace-nowrap">
-                      <div className="flex items-center justify-center gap-1.5">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleOpenEdit(s)}
-                          className="h-7 px-2.5 text-xs font-semibold"
-                        >
-                          <FiEdit className="mr-1 h-3 w-3" />
-                          Edit
-                        </Button>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => handleDeleteService(s.id)}
-                          aria-label="Delete service"
-                          className="h-7 w-7 text-slate-400 hover:text-rose-600"
-                        >
-                          <FiTrash2 className="h-3.5 w-3.5" />
-                        </Button>
-                      </div>
-                    </td>
+            {isServicesLoading ? (
+              <div className="flex items-center justify-center py-12 text-slate-500">
+                <FiLoader className="mr-2 h-5 w-5 animate-spin" />
+                <span>Loading real-time services...</span>
+              </div>
+            ) : isError ? (
+              <div className="py-8 text-center text-rose-500 font-semibold text-xs">
+                Failed to load services from backend service catalog.
+              </div>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200/80 bg-slate-50 text-[11px] font-bold text-slate-500 uppercase dark:border-white/10 dark:bg-neutral-800/50 dark:text-neutral-400">
+                    <th className="py-3 px-4">Service</th>
+                    <th className="py-3 px-4">Category</th>
+                    <th className="py-3 px-4 text-center">Duration</th>
+                    <th className="py-3 px-4 text-right">Base Price</th>
+                    <th className="py-3 px-4">Status</th>
+                    <th className="py-3 px-4 text-center">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                  {filteredServices.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-8 text-center text-slate-400">
+                        No service records found.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredServices.map((s) => (
+                      <tr
+                        key={s.id}
+                        className="group transition-colors hover:bg-slate-50/70 dark:hover:bg-white/[0.02]"
+                      >
+                        {/* Service Name & Desc */}
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-2.5">
+                            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 font-bold dark:bg-indigo-500/15 dark:text-indigo-400">
+                              <FiTool className="h-4 w-4" />
+                            </div>
+                            <div>
+                              <p className="font-bold text-slate-900 dark:text-white">
+                                {s.name}
+                              </p>
+                              <span className="text-[10px] text-slate-400 truncate max-w-[220px] block">
+                                {s.description || "No description provided."}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Category */}
+                        <td className="py-3 px-4">
+                          <Badge variant="outline" className="text-[10px] uppercase font-semibold">
+                            {s.categoryName || s.categoryId}
+                          </Badge>
+                        </td>
+
+                        {/* Duration */}
+                        <td className="py-3 px-4 text-center font-bold text-slate-800 dark:text-neutral-200">
+                          {s.estimatedDurationMinutes} mins
+                        </td>
+
+                        {/* Base Price */}
+                        <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                          ₹{s.basePrice}
+                        </td>
+
+                        {/* Status */}
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => handleToggleStatus(s)}
+                            disabled={updateMutation.isPending}
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[10px] font-bold transition ${
+                              s.isActive
+                                ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-500/20 dark:text-emerald-300"
+                                : "bg-slate-200 text-slate-700 hover:bg-slate-300 dark:bg-neutral-800 dark:text-neutral-400"
+                            }`}
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                s.isActive ? "bg-emerald-500" : "bg-slate-400"
+                              }`}
+                            />
+                            {s.isActive ? "ACTIVE" : "INACTIVE"}
+                          </button>
+                        </td>
+
+                        {/* Actions */}
+                        <td className="py-3 px-4 text-center whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleOpenEdit(s)}
+                              className="h-7 px-2.5 text-xs font-semibold"
+                            >
+                              <FiEdit className="mr-1 h-3 w-3" />
+                              Edit
+                            </Button>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              onClick={() => handleDeleteService(s.id)}
+                              disabled={deleteMutation.isPending}
+                              aria-label="Delete service"
+                              className="h-7 w-7 text-slate-400 hover:text-rose-600"
+                            >
+                              <FiTrash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            )}
           </div>
         </Card>
       </div>
@@ -469,7 +392,7 @@ export default function ServicesManagement() {
                     {editingService ? "Edit Service SKU" : "Create New Service"}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Configure customer pricing, description, and dispatch mode
+                    Configure service name, category, pricing, and estimated duration
                   </p>
                 </div>
               </div>
@@ -482,6 +405,7 @@ export default function ServicesManagement() {
                   <input
                     type="text"
                     required
+                    maxLength={150}
                     value={formName}
                     onChange={(e) => setFormName(e.target.value)}
                     placeholder="e.g. AC Deep Cleaning & Jet Wash"
@@ -495,11 +419,13 @@ export default function ServicesManagement() {
                       Category
                     </label>
                     <select
-                      value={formCategory}
-                      onChange={(e) => setFormCategory(e.target.value)}
+                      required
+                      value={formCategoryId}
+                      onChange={(e) => setFormCategoryId(e.target.value)}
                       className="h-10 w-full rounded-xl border border-slate-200 bg-white px-2.5 text-xs outline-none focus:border-indigo-400 dark:border-white/10 dark:bg-neutral-800"
                     >
-                      {CATEGORIES.map((c) => (
+                      <option value="" disabled>Select category</option>
+                      {categories.map((c:any) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
                         </option>
@@ -514,6 +440,8 @@ export default function ServicesManagement() {
                     <input
                       type="number"
                       required
+                      min={0}
+                      step="0.01"
                       value={formPrice}
                       onChange={(e) => setFormPrice(e.target.value)}
                       placeholder="e.g. 399"
@@ -524,29 +452,31 @@ export default function ServicesManagement() {
 
                 <div>
                   <label className="mb-1 block font-semibold text-slate-700 dark:text-neutral-300">
-                    Detailed Scope Description
+                    Estimated Duration (Minutes)
                   </label>
-                  <textarea
-                    rows={3}
-                    value={formDesc}
-                    onChange={(e) => setFormDesc(e.target.value)}
-                    placeholder="Describe diagnostic checks, parts included, warranty..."
-                    className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-xs outline-none focus:border-indigo-400 dark:border-white/10 dark:bg-neutral-800"
+                  <input
+                    type="number"
+                    required
+                    min={1}
+                    value={formDuration}
+                    onChange={(e) => setFormDuration(e.target.value)}
+                    placeholder="e.g. 60"
+                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs outline-none focus:border-indigo-400 dark:border-white/10 dark:bg-neutral-800"
                   />
                 </div>
 
                 <div>
                   <label className="mb-1 block font-semibold text-slate-700 dark:text-neutral-300">
-                    Fulfillment & Dispatch Mode
+                    Detailed Scope Description
                   </label>
-                  <select
-                    value={formAvailability}
-                    onChange={(e) => setFormAvailability(e.target.value as any)}
-                    className="h-10 w-full rounded-xl border border-slate-200 bg-white px-2.5 text-xs outline-none focus:border-indigo-400 dark:border-white/10 dark:bg-neutral-800"
-                  >
-                    <option value="INSTANT_AND_SCHEDULED">Instant On-Demand + Scheduled</option>
-                    <option value="SCHEDULED_ONLY">Scheduled Appointments Only</option>
-                  </select>
+                  <textarea
+                    rows={3}
+                    maxLength={1000}
+                    value={formDesc}
+                    onChange={(e) => setFormDesc(e.target.value)}
+                    placeholder="Describe diagnostic checks, parts included, warranty..."
+                    className="w-full rounded-xl border border-slate-200 bg-white p-2.5 text-xs outline-none focus:border-indigo-400 dark:border-white/10 dark:bg-neutral-800"
+                  />
                 </div>
 
                 <div className="flex justify-end gap-2 pt-2">
@@ -560,9 +490,14 @@ export default function ServicesManagement() {
                   </Button>
                   <Button
                     type="submit"
+                    disabled={createMutation.isPending || updateMutation.isPending}
                     className="h-9 rounded-xl bg-indigo-600 px-5 text-xs font-semibold text-white hover:bg-indigo-700"
                   >
-                    Save Service SKU
+                    {createMutation.isPending || updateMutation.isPending ? (
+                      <FiLoader className="h-4 w-4 animate-spin" />
+                    ) : (
+                      "Save Service SKU"
+                    )}
                   </Button>
                 </div>
               </form>

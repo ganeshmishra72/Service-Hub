@@ -44,7 +44,13 @@ export default function BookingDetailDrawer({
   if (!booking) return null;
 
   const handleStatusOverride = (status: AdminBookingStatus) => {
-    onUpdateStatus?.(booking.id, status);
+    // No admin status-override endpoint exists in the backend: never fake the change.
+    if (!onUpdateStatus) {
+      setActionFeedback("Status override is not supported by the backend yet.");
+      setTimeout(() => setActionFeedback(null), 3000);
+      return;
+    }
+    onUpdateStatus(booking.id, status);
     setActionFeedback(`Status updated to ${status}`);
     setTimeout(() => setActionFeedback(null), 3000);
   };

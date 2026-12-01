@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useMemo, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { readFunnelParams, withFunnelParams } from "@/lib/funnel-params";
 import { motion, AnimatePresence } from "motion/react";
 import {
   FiMapPin,
@@ -23,9 +24,6 @@ interface StatusStep {
 
 interface ProviderBlip {
   id: number;
-  name: string;
-  rating: number;
-  distance: string;
   angle: number;   // degrees around the radar
   radius: number;  // 0-1, distance from center
   delay: number;   // ms delay before appearing
@@ -36,7 +34,7 @@ const STATUS_STEPS: StatusStep[] = [
   {
     id: 1,
     text: "Detecting your location",
-    detail: "Pune, Maharashtra — GPS locked",
+    detail: "Using your selected address",
     icon: <FiMapPin />,
     duration: 0,
   },
@@ -70,12 +68,14 @@ const STATUS_STEPS: StatusStep[] = [
   },
 ];
 
+// Radar signals are decorative timing markers only: real provider identities,
+// ratings, and distances come from the live search results on the next screen.
 const PROVIDER_BLIPS: ProviderBlip[] = [
-  { id: 1, name: "Rajesh K.", rating: 4.9, distance: "1.2 km", angle: 40,  radius: 0.45, delay: 1800 },
-  { id: 2, name: "Sunita M.", rating: 4.7, distance: "2.8 km", angle: 130, radius: 0.65, delay: 2600 },
-  { id: 3, name: "Amit P.",   rating: 4.8, distance: "3.5 km", angle: 220, radius: 0.72, delay: 3400 },
-  { id: 4, name: "Priya S.",  rating: 4.6, distance: "4.1 km", angle: 300, radius: 0.58, delay: 4100 },
-  { id: 5, name: "Kiran T.",  rating: 4.9, distance: "0.9 km", angle: 80,  radius: 0.30, delay: 4800 },
+  { id: 1, angle: 40,  radius: 0.45, delay: 1800 },
+  { id: 2, angle: 130, radius: 0.65, delay: 2600 },
+  { id: 3, angle: 220, radius: 0.72, delay: 3400 },
+  { id: 4, angle: 300, radius: 0.58, delay: 4100 },
+  { id: 5, angle: 80,  radius: 0.30, delay: 4800 },
 ];
 
 const TOTAL_DURATION = 7000; // ms before auto-navigating
@@ -205,7 +205,7 @@ function Radar({ visibleBlips }: { visibleBlips: Set<number> }) {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.2, duration: 0.35 }}
           >
-            {blip.name} · ⭐{blip.rating}
+            Signal {blip.id} detected
           </motion.div>
         ) : null;
       })}
@@ -227,12 +227,12 @@ function ProviderCard({ blip, index }: { blip: ProviderBlip; index: number }) {
         <FiUser size={16} />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="truncate text-xs font-semibold text-white">{blip.name}</p>
-        <p className="text-[10px] text-neutral-400">{blip.distance} away</p>
+        <p className="truncate text-xs font-semibold text-white">Provider signal {blip.id}</p>
+        <p className="text-[10px] text-neutral-400">Verifying availability…</p>
       </div>
       <div className="flex items-center gap-0.5 rounded-md bg-[#E3C56A]/10 px-1.5 py-0.5">
         <FiStar size={10} className="fill-[#E3C56A] text-[#E3C56A]" />
-        <span className="text-[10px] font-bold text-[#E3C56A]">{blip.rating}</span>
+        <span className="text-[10px] font-bold text-[#E3C56A]">…</span>
       </div>
     </motion.div>
   );
@@ -242,7 +242,7 @@ function ProviderCard({ blip, index }: { blip: ProviderBlip; index: number }) {
 function FindingProvidersContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const serviceId = searchParams.get("service") || "";
+  const funnel = useMemo(() => readFunnelParams(searchParams), [searchParams]);
 
   const [elapsed, setElapsed] = useState(0);
   const [visibleBlips, setVisibleBlips] = useState<Set<number>>(new Set());
@@ -280,10 +280,10 @@ function FindingProvidersContent() {
   useEffect(() => {
     if (!done) return;
     const t = setTimeout(() => {
-      router.push(`/request/providers/list?service=${serviceId}`);
+      router.push(withFunnelParams("/request/providers/list", funnel));
     }, 400);
     return () => clearTimeout(t);
-  }, [done, router, serviceId]);
+  }, [done, router, funnel]);
 
   const progress = Math.min((elapsed / TOTAL_DURATION) * 100, 100);
   const activeStep = STATUS_STEPS.filter((s) => elapsed >= s.duration).at(-1);

@@ -3,7 +3,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import {
   FiNavigation,
@@ -34,6 +34,11 @@ import ImageUploadManager from "./ImageUploadManager";
 import MaterialsManager from "./MaterialsManager";
 import { CallCustomerModal, ChatCustomerModal } from "./ContactModals";
 import JobCompletionModal from "./JobCompletionModal";
+import { useExecutionMaterials, useAddExecutionMaterial, useRemoveExecutionMaterial, useExecutionImages, useAddExecutionImage } from "@/hooks/ExecutionHooks";
+import { useProviderBookings, useStartBooking, useCompleteBooking, useMarkBookingArrived } from "@/hooks/BookingHooks";
+import { useUpdateProviderLocation } from "@/hooks/MatchingHooks";
+import { useAllCustomerProfiles } from "@/hooks/customerHooks";
+import { useServices } from "@/hooks/ServiceHook";
 import { SAMPLE_EXECUTION_JOBS } from "./jobExecutionData";
 import type {
   ExecutionJob,
@@ -52,17 +57,104 @@ const STAGES: { id: ExecutionStage; label: string; icon: typeof FiNavigation }[]
 ];
 
 export default function ProviderJobExecution() {
+  const router = useRouter();
   const searchParams = useSearchParams();
-  const urlJobId = searchParams.get("jobId") || searchParams.get("id") || "job-4";
+  const queryJobId = searchParams.get("jobId") || searchParams.get("id");
   const urlStage = searchParams.get("stage") as ExecutionStage | null;
 
-  // Selected Job State
-  const initialJob: ExecutionJob =
-    SAMPLE_EXECUTION_JOBS[urlJobId] || SAMPLE_EXECUTION_JOBS["job-4"];
-  const [job, setJob] = useState<ExecutionJob>({
-    ...initialJob,
-    stage: urlStage || initialJob.stage || "navigation",
-  });
+  const bookingsQuery = useProviderBookings();
+  const customersQuery = useAllCustomerProfiles();
+  const servicesQuery = useServices();
+
+  const activeBooking = bookingsQuery.data?.find(b =>
+    ["ON_THE_WAY", "ARRIVED", "IN_PROGRESS", "ACCEPTED"].includes(b.status)
+  ) || bookingsQuery.data?.[0];
+
+  const effectiveJobId = queryJobId || activeBooking?.id || "job-4";
+
+  const arrivedMutation = useMarkBookingArrived();
+  const startMutation = useStartBooking();
+  const completeMutation = useCompleteBooking();
+  const updateLocationMutation = useUpdateProviderLocation();
+  
+  const materialsQuery = useExecutionMaterials(effectiveJobId);
+  const imagesQuery = useExecutionImages(effectiveJobId);
+  const addMaterialMutation = useAddExecutionMaterial(effectiveJobId);
+  const removeMaterialMutation = useRemoveExecutionMaterial(effectiveJobId);
+  const addImageMutation = useAddExecutionImage(effectiveJobId);
+
+  const rawBooking = bookingsQuery.data?.find(b => b.id === effectiveJobId);
+  const customer = customersQuery.data?.find(c => c.id === rawBooking?.customerId);
+  const service = (Array.isArray(servicesQuery.data) ? servicesQuery.data : []).find(s => s.id === rawBooking?.serviceId);
+
+  const initialJob: ExecutionJob = rawBooking ? {
+    id: rawBooking.id,
+    serviceTitle: service?.name || "Service",
+    category: "Repairs",
+    basePrice: rawBooking.estimatedPrice || 0,
+    customer: {
+      id: rawBooking.customerId,
+      name: customer ? customer.firstName + " " + customer.lastName : "Customer",
+      phone: customer?.phone || "+91 0000000000",
+      rating: 4.8,
+      totalBookings: 3,
+      memberSince: "2024",
+    },
+    customerLocation: { address: "Address from backend", coordinates: { lat: 18.5, lng: 73.8 } },
+    providerLocation: { address: "Current", coordinates: { lat: 18.5, lng: 73.8 }, gpsStatus: "active", accuracy: "5m", lastUpdated: "Just now" },
+    navigation: { distance: "5 km", eta: "15 min", trafficCondition: "moderate", nextTurnInstruction: "Continue straight" },
+    customerProblem: { title: "Issue reported", description: rawBooking.problemDescription || "No description", urgency: "normal" },
+    schedule: { date: new Date(rawBooking.scheduledAt).toLocaleDateString(), scheduledTime: new Date(rawBooking.scheduledAt).toLocaleTimeString() },
+    providerNotes: "",
+    images: (imagesQuery.data || []).map(img => ({ id: img.id, phase: img.phase as any, name: img.name, url: img.url, timestamp: new Date().toISOString() })),
+    materials: (materialsQuery.data || []).map(m => ({ id: m.id, name: m.name, quantity: m.quantity, unitPrice: m.unitPrice, total: m.total, addedAt: new Date().toISOString() })),
+    stage: rawBooking.status === "COMPLETED" ? "completed" : rawBooking.status === "IN_PROGRESS" ? "in_progress" : rawBooking.status === "ARRIVED" ? "start_service" : rawBooking.status === "ON_THE_WAY" ? "arrived" : "navigation"
+  } : SAMPLE_EXECUTION_JOBS["job-4"];
+
+  const [job, setJob] = useState<ExecutionJob>(initialJob);
+
+  useEffect(() => {
+    if (rawBooking) {
+      setJob(initialJob);
+      if (urlStage) {
+        setJob(prev => ({ ...prev, stage: urlStage }));
+      }
+    }
+  }, [rawBooking?.status, effectiveJobId, urlStage, materialsQuery.data, imagesQuery.data]);
+
+  // Real-time GPS Location Tracking to Location Service
+  useEffect(() => {
+    if (job.stage === "navigation" && typeof window !== "undefined" && navigator.geolocation) {
+      const updateLocation = (pos: GeolocationPosition) => {
+        const { latitude, longitude, accuracy } = pos.coords;
+        updateLocationMutation.mutate({ latitude, longitude });
+        setJob((prev) => ({
+          ...prev,
+          providerLocation: {
+            ...prev.providerLocation,
+            coordinates: { lat: latitude, lng: longitude },
+            accuracy: `${Math.round(accuracy)}m`,
+            lastUpdated: "Just now",
+          },
+        }));
+      };
+
+      navigator.geolocation.getCurrentPosition(updateLocation, (err) => {
+        console.warn("Initial GPS position error:", err.message);
+      }, { enableHighAccuracy: true });
+
+      const watchId = navigator.geolocation.watchPosition(
+        updateLocation,
+        (err) => console.warn("GPS watch position error:", err.message),
+        { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+      );
+
+      return () => {
+        navigator.geolocation.clearWatch(watchId);
+      };
+    }
+  }, [job.stage]);
+
 
   // Modals state
   const [callModalOpen, setCallModalOpen] = useState(false);
@@ -100,43 +192,24 @@ export default function ProviderJobExecution() {
   };
 
   const handleMarkArrived = () => {
-    setJob((prev) => ({
-      ...prev,
-      stage: "arrived",
-      schedule: {
-        ...prev.schedule,
-        actualArrivalTime: new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-      },
-    }));
-    toast.success("Status updated: Arrived at customer location");
+    arrivedMutation.mutate(job.id, {
+      onSuccess: () => {
+        setJob((prev) => ({ ...prev, stage: "arrived" }));
+      }
+    });
   };
 
   const handleStartService = (notesFromSection?: string) => {
-    setJob((prev) => ({
-      ...prev,
-      stage: "in_progress",
-      providerNotes: notesFromSection || prev.providerNotes,
-      schedule: {
-        ...prev.schedule,
-        actualStartTime: new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
-      },
-    }));
-    setTimerRunning(true);
-    toast.success("Service in progress! You can now upload photos and log parts.");
+    startMutation.mutate(job.id, {
+      onSuccess: () => {
+        setJob((prev) => ({ ...prev, stage: "in_progress", providerNotes: notesFromSection || prev.providerNotes }));
+      }
+    });
   };
 
   // Image Management Handlers
   const handleAddImage = (newImage: JobImageItem) => {
-    setJob((prev) => ({
-      ...prev,
-      images: [...prev.images, newImage],
-    }));
+    addImageMutation.mutate({ phase: newImage.phase, name: newImage.name, url: newImage.url });
   };
 
   const handleDeleteImage = (imageId: string) => {
@@ -157,10 +230,7 @@ export default function ProviderJobExecution() {
 
   // Material Management Handlers
   const handleAddMaterial = (material: MaterialItem) => {
-    setJob((prev) => ({
-      ...prev,
-      materials: [...prev.materials, material],
-    }));
+    addMaterialMutation.mutate({ name: material.name, quantity: material.quantity, unitPrice: material.unitPrice, total: material.total });
   };
 
   const handleEditMaterial = (id: string, updated: Partial<MaterialItem>) => {
@@ -171,32 +241,29 @@ export default function ProviderJobExecution() {
   };
 
   const handleRemoveMaterial = (id: string) => {
-    setJob((prev) => ({
-      ...prev,
-      materials: prev.materials.filter((m) => m.id !== id),
-    }));
+    removeMaterialMutation.mutate(id);
   };
-
-  // Job Finish Handler
-  const handleFinishJob = () => {
-    setTimerRunning(false);
-    setCompletionModalOpen(false);
-    setJob((prev) => ({
-      ...prev,
-      stage: "completed",
-      schedule: {
-        ...prev.schedule,
-        completedTime: new Date().toLocaleTimeString([], {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
+const handleFinishJob = () => {
+  completeMutation.mutate(
+    { id: job.id }, // Pass as an object matching { id: string; finalPrice?: number }
+    {
+      onSuccess: () => {
+        setTimerRunning(false);
+        setCompletionModalOpen(false);
+        setJob((prev) => ({ ...prev, stage: "completed" }));
       },
-    }));
-    toast.success("Job marked as Completed! Invoice generated successfully.");
-  };
+    }
+  );
+};
 
   // Switch Job Handler
   const handleSwitchJob = (jobId: string) => {
+    const foundBooking = bookingsQuery.data?.find((b) => b.id === jobId);
+    if (foundBooking) {
+      router.push(`/provider/jobs/execution?jobId=${jobId}`);
+      toast.success(`Switched to booking: #${jobId.slice(0, 8)}`);
+      return;
+    }
     const selected = SAMPLE_EXECUTION_JOBS[jobId];
     if (selected) {
       setJob(selected);
@@ -227,7 +294,7 @@ export default function ProviderJobExecution() {
                 </span>
                 <span className="text-slate-300 dark:text-neutral-700">•</span>
                 <span className="text-xs text-slate-500 dark:text-neutral-400">
-                  Job #{job.id.toUpperCase()}
+                  Job #{job.id.slice(0, 8).toUpperCase()}
                 </span>
               </div>
               <h1 className="text-xl font-extrabold tracking-tight text-slate-900 dark:text-neutral-50 sm:text-2xl">
@@ -238,15 +305,25 @@ export default function ProviderJobExecution() {
 
           {/* Quick Controls: Job Switcher & Contact Triggers */}
           <div className="flex flex-wrap items-center gap-2.5">
-            {/* Job Switcher Dropdown for Testing */}
+            {/* Job Switcher Dropdown */}
             <select
               value={job.id}
               onChange={(e) => handleSwitchJob(e.target.value)}
               className="h-10 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none transition focus:border-indigo-500 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-200"
             >
-              <option value="job-4">Job 4: Water Purifier (Navigation)</option>
-              <option value="job-3">Job 3: Geyser Repair (Arrived)</option>
-              <option value="job-2">Job 2: Tap Repair (In Progress)</option>
+              {bookingsQuery.data && bookingsQuery.data.length > 0 ? (
+                bookingsQuery.data.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    Booking #{b.id.slice(0, 8)} ({b.status})
+                  </option>
+                ))
+              ) : (
+                <>
+                  <option value="job-4">Job 4: Water Purifier (Navigation)</option>
+                  <option value="job-3">Job 3: Geyser Repair (Arrived)</option>
+                  <option value="job-2">Job 2: Tap Repair (In Progress)</option>
+                </>
+              )}
             </select>
 
             <Button

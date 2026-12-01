@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import AuthLayout from "./Layout";
+import { forgotPassword } from "@/service/AuthService";
 
 export default function ForgotPasswordForm() {
   const [email, setEmail] = React.useState("");
@@ -26,12 +27,15 @@ export default function ForgotPasswordForm() {
 
     setStatus("loading");
     try {
-      // TODO: call forgot-password API
-      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await forgotPassword(email);
       setStatus("success");
-    } catch {
+    } catch (err: unknown) {
       setStatus("error");
-      setError("We couldn't send the reset link. Please try again.");
+      const message =
+        err && typeof err === "object" && "response" in err
+          ? (err as { response?: { data?: { message?: string } } }).response?.data?.message
+          : null;
+      setError(message || "Failed to send reset instructions. Please verify your email.");
     }
   }
 

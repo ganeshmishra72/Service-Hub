@@ -120,13 +120,10 @@ const RegisterForm = () => {
           console.log("Registration successful:", data);
 
           /**
-           * After successful registration,
-           * redirect the user.
-           *
-           * Change this route according to your
-           * Service HUB registration flow.
+           * Backend requires email verification before login,
+           * so continue to the OTP step with the registered email.
            */
-          router.replace("/login");
+          router.replace(`/verify-otp?email=${encodeURIComponent(values.email)}`);
 
           router.refresh();
         },

@@ -193,29 +193,30 @@ export default function ProviderInvoice() {
   };
 
   const handleDownload = () => {
-    toast.loading("Generating printable PDF invoice...", { duration: 1500 });
-    setTimeout(() => {
-      toast.success(`Invoice ${invoice.invoiceId} downloaded successfully!`);
-    }, 1600);
+    // No PDF/invoice backend exists: this is a local draft, not a download.
+    toast.error("Invoice download unavailable: no invoice backend exists. Use Print for a paper copy.");
   };
 
   const handleSendInvoice = () => {
     setShowSendModal(false);
-    toast.success(
-      `Invoice ${invoice.invoiceId} dispatched via ${sendMethod.toUpperCase()} to ${recipientContact}!`
-    );
+    toast.error("Invoice sending unavailable: no messaging backend exists.");
   };
 
   const copyInvoiceLink = () => {
-    navigator.clipboard.writeText(
-      `https://servicehub.in/invoice/view/${invoice.invoiceId}`
-    );
-    toast.success("Public invoice link copied to clipboard!");
+    // The public viewer URL is not a real backend route: do not fabricate links.
+    toast.error("Public invoice links unavailable: no invoice backend exists.");
   };
 
   return (
     <ProviderLayout>
       <div className="flex flex-col gap-6">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
+          <p className="font-bold">Local invoice draft — not saved or sent</p>
+          <p className="mt-1">
+            No invoice backend exists: this draft lives only in the browser, and download, send,
+            and public-link actions are disabled. Printing this page still works.
+          </p>
+        </div>
         {/* Top Header & Mode Switcher */}
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>

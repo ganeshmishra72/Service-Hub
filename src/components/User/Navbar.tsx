@@ -19,6 +19,7 @@ import {
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import ThemeToggle from "@/lib/ThemeToggle";
 import { useAuthStore } from "@/store/AuthStore";
+import { useLogout } from "@/hooks/AuthHooks";
 
 const NAV_LINKS = [
   { id: "home", label: "Home", href: "/home", icon: FiHome },
@@ -41,7 +42,7 @@ export default function Navbar({
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false); // desktop profile dropdown
   const [mobileOpen, setMobileOpen] = useState(false); // mobile hamburger menu
-
+const logoutMutation = useLogout();
   const accessToken = useAuthStore((state) => state.accessToken);
   const username = useAuthStore((state) => state.firstName);
 
@@ -71,8 +72,9 @@ export default function Navbar({
   const handleLogout = () => {
     setMenuOpen(false);
     setMobileOpen(false);
-    useAuthStore.getState().logout?.();
-  };
+
+    logoutMutation.mutate();
+};
 
   const mobileLinkClass = (active: boolean) =>
     `flex items-center gap-3 rounded-lg px-3 py-3 text-sm font-medium transition ${

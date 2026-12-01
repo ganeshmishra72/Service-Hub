@@ -1,8 +1,10 @@
 // components/provider/ProviderRequests.tsx
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import axios from "axios";
+import toast from "react-hot-toast";
 import { AnimatePresence, motion, type Variants } from "motion/react";
 import {
   FiAlertTriangle,
@@ -25,6 +27,14 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import ProviderLayout from "./Layout";
+import { ErrorState, SkeletonList } from "./Common/StateViews";
+import {
+  useAcceptBooking,
+  useProviderBookings,
+  useRejectBooking,
+} from "@/hooks/BookingHooks";
+import { useMyProviderProfile } from "@/hooks/ProviderHooks";
+import type { BookingResponse } from "@/types/booking";
 
 /* -------------------------------------------------------------------------- */
 /* Shared types and mock data (also used by ProviderRequestDetails.tsx)        */
@@ -65,6 +75,8 @@ export interface ServiceRequest {
   specialInstructions: string;
   icon: IconType;
   ai?: AiAnalysis;
+  /** True when the booking is assigned to the logged-in provider (reject allowed). */
+  assignedToMe?: boolean;
 }
 
 export const REQUESTS: ServiceRequest[] = [
@@ -303,6 +315,95 @@ export function RejectConfirmDialog({
 }
 
 /* -------------------------------------------------------------------------- */
+/* Real-backend adapter: BookingResponse -> ServiceRequest display model      */
+/* Only fields returned by the backend are shown; unavailable fields use     */
+/* honest placeholders instead of fabricated data.                           */
+/* -------------------------------------------------------------------------- */
+
+const ACTIONABLE_STATUSES = new Set([
+  "REQUESTED",
+  "MATCHING",
+  "PROVIDER_ASSIGNED",
+]);
+
+function timeAgo(iso: string): string {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const mins = Math.max(0, Math.floor(diffMs / 60000));
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} hr ago`;
+  return `${Math.floor(hours / 24)} days ago`;
+}
+
+function formatSchedule(iso: string): { date: string; time: string } {
+  const d = new Date(iso);
+  return {
+    date: d.toLocaleDateString("en-IN", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    }),
+    time: d.toLocaleTimeString("en-IN", {
+      hour: "numeric",
+      minute: "2-digit",
+    }),
+  };
+}
+
+function formatPrice(value: number | null): string {
+  if (value === null || value === undefined) return "Price on inspection";
+  return `₹${value}`;
+}
+
+function toServiceRequest(booking: BookingResponse, myProviderId?: string | null): ServiceRequest {
+  const schedule = formatSchedule(booking.scheduledAt);
+  return {
+    id: booking.id,
+    customer: `Customer ${booking.customerId.slice(0, 8)}`,
+    customerRating: 0,
+    customerJobs: 0,
+    memberSince: "—",
+    service: booking.problemDescription?.slice(0, 48) || "Service request",
+    problem: booking.problemDescription || "Service request",
+    description:
+      booking.problemDescription ||
+      `Booking ${booking.id.slice(0, 8)} · status ${booking.status}`,
+    media: booking.problemImageUrl
+      ? [
+          {
+            id: "m1",
+            kind: "image",
+            label: "Problem photo",
+            src: booking.problemImageUrl,
+          },
+        ]
+      : [],
+    address: `Address ${booking.addressId.slice(0, 8)}`,
+    distance: "—",
+    date: schedule.date,
+    time: schedule.time,
+    postedAgo: timeAgo(booking.createdAt),
+    estimatedPrice: formatPrice(
+      booking.estimatedPrice ?? booking.finalPrice ?? null,
+    ),
+    specialInstructions: `Booking status: ${booking.status}`,
+    icon: FiTool,
+    assignedToMe: !!myProviderId && booking.providerId === myProviderId,
+  };
+}
+
+function backendErrorMessage(error: unknown, fallback: string): string {
+  if (axios.isAxiosError(error)) {
+    return (
+      (error.response?.data as { message?: string } | undefined)?.message ||
+      fallback
+    );
+  }
+  return fallback;
+}
+
+/* -------------------------------------------------------------------------- */
 /* New requests list                                                           */
 /* -------------------------------------------------------------------------- */
 
@@ -329,7 +430,23 @@ export default function ProviderRequests({
   onAccept,
   onCountChange,
 }: ProviderRequestsProps) {
-  const [requests, setRequests] = useState<ServiceRequest[]>(REQUESTS);
+  const {
+    data: bookings,
+    isLoading,
+    isError,
+    refetch,
+  } = useProviderBookings();
+  const acceptMutation = useAcceptBooking();
+  const rejectMutation = useRejectBooking();
+  const { data: myProfile } = useMyProviderProfile();
+
+  const requests = useMemo<ServiceRequest[]>(
+    () =>
+      (bookings ?? [])
+        .filter((booking) => ACTIONABLE_STATUSES.has(booking.status))
+        .map((booking) => toServiceRequest(booking, myProfile?.id)),
+    [bookings, myProfile?.id],
+  );
   const [busy, setBusy] = useState<{ id: string; action: BusyAction } | null>(
     null,
   );
@@ -342,26 +459,59 @@ export default function ProviderRequests({
   const handleAccept = (request: ServiceRequest): void => {
     if (busy) return;
     setBusy({ id: request.id, action: "accept" });
-    // TODO: connect accept request to backend
-    window.setTimeout(() => {
-      setRequests((prev) => prev.filter((item) => item.id !== request.id));
-      setBusy(null);
-      onAccept?.(request);
-    }, 700);
+    acceptMutation.mutate(request.id, {
+      onSuccess: () => {
+        toast.success("Booking accepted");
+        setBusy(null);
+        onAccept?.(request);
+      },
+      onError: (error) => {
+        toast.error(backendErrorMessage(error, "Could not accept booking"));
+        setBusy(null);
+      },
+    });
   };
 
   const handleRejectConfirm = (reason: string): void => {
     if (busy || !rejectTarget) return;
     const target = rejectTarget;
     setBusy({ id: target.id, action: "reject" });
-    // TODO: connect reject request (with reason) to backend
-    window.setTimeout(() => {
-      setRequests((prev) => prev.filter((item) => item.id !== target.id));
-      setBusy(null);
-      setRejectTarget(null);
-      void reason;
-    }, 700);
+    rejectMutation.mutate(
+      { id: target.id, reason },
+      {
+        onSuccess: () => {
+          toast.success("Booking rejected");
+          setBusy(null);
+          setRejectTarget(null);
+        },
+        onError: (error) => {
+          toast.error(backendErrorMessage(error, "Could not reject booking"));
+          setBusy(null);
+        },
+      },
+    );
   };
+
+  if (isLoading) {
+    return (
+      <ProviderLayout>
+        <SkeletonList count={3} />
+      </ProviderLayout>
+    );
+  }
+
+  if (isError) {
+    return (
+      <ProviderLayout>
+        <ErrorState
+          title="Could not load booking requests"
+          description="The booking service is unreachable. Check that the backend is running and try again."
+          errorCode="ERR_BOOKINGS_UNAVAILABLE"
+          onRetry={() => refetch()}
+        />
+      </ProviderLayout>
+    );
+  }
 
   return (
     <ProviderLayout>
@@ -520,6 +670,7 @@ export default function ProviderRequests({
                           ACCEPT
                         </Button>
                       </motion.div>
+                      {req.assignedToMe ? (
                       <motion.div
                         whileHover={{ scale: isBusy ? 1 : 1.02 }}
                         whileTap={{ scale: isBusy ? 1 : 0.97 }}
@@ -536,8 +687,14 @@ export default function ProviderRequests({
                           REJECT
                         </Button>
                       </motion.div>
+                      ) : (
+                        <p className="rounded-xl bg-slate-50 px-4 py-3 text-center text-xs text-slate-500 dark:bg-white/5 dark:text-neutral-400">
+                          Open request — accept it to respond. Only assigned bookings can be
+                          rejected.
+                        </p>
+                      )}
                       <Link
-                        href={`/provider/jobs/requests/${req.id}`}
+                        href={`/provider/requestdetails?id=${req.id}`}
                         className="mt-1 flex min-h-11 items-center justify-center gap-1.5 rounded-xl text-sm font-medium text-indigo-600 outline-none hover:bg-indigo-50 focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-300 dark:hover:bg-indigo-500/10"
                       >
                         View full details

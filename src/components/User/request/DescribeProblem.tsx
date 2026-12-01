@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useRef, Suspense } from "react";
+import { useState, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -14,9 +14,11 @@ import {
   FiCheckCircle,
   FiPlay,
   FiFileText,
+  FiTool,
 } from "react-icons/fi";
 import { FlowHeader } from "./FlowHeader";
-import { SERVICES } from "@/lib/services-data";
+import { useFunnelService } from "@/hooks/ServiceHook";
+import { setPendingProblemImage } from "@/lib/problemImageStore";
 
 // Quick issue suggestions
 const QUICK_TAGS = [
@@ -56,9 +58,9 @@ function DescribeProblemContent() {
   const searchParams = useSearchParams();
   const serviceId = searchParams.get("service");
 
-  const service = useMemo(() => {
-    return SERVICES.find((s) => s.id === serviceId) ?? SERVICES[0];
-  }, [serviceId]);
+  const { service: liveService } = useFunnelService(serviceId);
+  const serviceName = liveService?.name ?? "Selected service";
+  const servicePrice = liveService ? `From ₹${liveService.basePrice}` : "Price on inspection";
 
   // Form states
   const [description, setDescription] = useState("");
@@ -146,6 +148,10 @@ function DescribeProblemContent() {
 
     if (newItems.length > 0) {
       setMediaList((prev) => [...prev, ...newItems]);
+      const firstImage = newItems.find((m) => m.type === "image");
+      if (firstImage) {
+        setPendingProblemImage(firstImage.file);
+      }
 
       // Simulate upload progress animation
       newItems.forEach((item) => {
@@ -199,7 +205,15 @@ function DescribeProblemContent() {
 
   // Continue to next step
   const handleContinue = () => {
-    router.push(`/request/ai-analysis?service=${serviceId || service.id}`);
+    const firstImage = mediaList.find((m) => m.type === "image");
+    if (firstImage) {
+      setPendingProblemImage(firstImage.file);
+    }
+    const params = new URLSearchParams();
+    params.set("service", serviceId || "");
+    const text = [description.trim(), ...selectedTags].filter(Boolean).join(" | ");
+    if (text) params.set("description", text);
+    router.push(`/request/ai-analysis?${params.toString()}`);
   };
 
   return (
@@ -211,15 +225,15 @@ function DescribeProblemContent() {
         <div className="mb-6 flex items-center justify-between rounded-2xl border border-neutral-200/80 bg-neutral-50/50 p-4 dark:border-neutral-800 dark:bg-neutral-900/50">
           <div className="flex items-center gap-3.5">
             <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#FBF3DE] text-[#96730B] dark:bg-[#B8860B]/20 dark:text-[#E3B341]">
-              {service.icon}
+              <FiTool className="h-5 w-5" />
             </div>
             <div>
               <p className="text-xs font-medium text-neutral-500 dark:text-neutral-400">Selected Service</p>
-              <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">{service.name}</h2>
+              <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-100">{serviceName}</h2>
             </div>
           </div>
           <span className="rounded-lg bg-[#FBF3DE] px-3 py-1 text-xs font-semibold text-[#96730B] dark:bg-[#B8860B]/20 dark:text-[#E3B341]">
-            From ₹{service.priceFrom}
+            {servicePrice}
           </span>
         </div>
 

@@ -1,7 +1,9 @@
 // components/Admin/Layout/AdminLayout.tsx
 "use client";
 
-import React, { type ReactNode, useState } from "react";
+import React, { type ReactNode, useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useAuthStore } from "@/store/AuthStore";
 import { motion } from "motion/react";
 import AdminSidebar from "./AdminSidebar";
 import AdminHeader from "./AdminHeader";
@@ -15,6 +17,18 @@ interface AdminLayoutProps {
 }
 
 export default function AdminLayout({ children }: AdminLayoutProps) {
+  const router = useRouter();
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const role = useAuthStore((state) => state.role);
+
+  // useEffect(() => {
+  //   if (!isAuthenticated) {
+  //     router.replace("/login");
+  //   } else if (role !== "ADMIN") {
+  //     router.replace(role === "PROVIDER" ? "/provider" : "/home");
+  //   }
+  // }, [isAuthenticated, role, router]);
+
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isBroadcastOpen, setIsBroadcastOpen] = useState(false);

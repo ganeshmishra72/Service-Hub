@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import Image from "next/image";
 import {
@@ -20,6 +21,9 @@ import {
   FiUser,
   FiAtSign,
   FiShield,
+  FiTrash2,
+  FiLogOut,
+  FiCpu,
 } from "react-icons/fi";
 
 import { Card, CardContent } from "@/components/ui/card";
@@ -28,9 +32,19 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import {
   Avatar,
+
   AvatarImage,
   AvatarFallback,
 } from "@/components/ui/avatar";
+import { CustomerProfileResponseData } from "@/types/customer";
+import { useMyProfile, useUpdateProfile, useUploadProfileImage } from "@/hooks/customerHooks";
+import { useAuthStore } from "@/store/AuthStore";
+import { useAICreditUsageSummary, useCustomerAIAnalyses, useAIConversations } from "@/hooks/AIHooks";
+import { useCustomerPayments, useCustomerInvoices } from "@/hooks/PaymentHooks";
+import { downloadInvoicePdf } from "@/service/PaymentService";
+import toast from "react-hot-toast";
+
+ 
 
 // ==================================================
 // TYPES
@@ -52,6 +66,7 @@ interface UserProfile {
   profileImage: string;
   firstName: string;
   lastName: string;
+
   username: string;
   email: string;
   emailVerified: boolean;
@@ -62,62 +77,22 @@ interface UserProfile {
   accountCreated: string;
   lastLogin: string;
   address: string;
+  bio: string;
   kycDocuments?: KycDocument[];
 }
 
-interface ProfilePageProps {
-  user?: UserProfile;
+// Data that does NOT live in customer_profiles (comes from your auth/login state).
+// Pass it from your auth store or decoded JWT.
+interface AuthInfo {
+  username?: string;
+  email?: string;
+  role?: UserRole;
+  lastLogin?: string;
 }
 
-// ==================================================
-// MOCK DATA (replace with real fetch/query)
-// ==================================================
-
-const MOCK_USER: UserProfile = {
-  profileImage: "",
-  firstName: "Ananya",
-  lastName: "Deshmukh",
-  username: "ananya.d",
-  email: "ananya.deshmukh@example.com",
-  emailVerified: true,
-  phone: "+91 98765 43210",
-  phoneVerified: false,
-  role: "provider",
-  accountStatus: "active",
-  accountCreated: "12 Mar 2025",
-  lastLogin: "11 Sep 2026, 9:42 PM",
-  address: "B-204, Silver Oak Residency, Savedi Road, Ahilyanagar, Maharashtra 414003",
-  kycDocuments: [
-    {
-      id: "doc-aadhaar",
-      label: "Aadhaar Card",
-      fileName: "aadhaar_front_back.pdf",
-      status: "verified",
-      uploadedOn: "14 Mar 2025",
-    },
-    {
-      id: "doc-pan",
-      label: "PAN Card",
-      fileName: "pan_card.pdf",
-      status: "verified",
-      uploadedOn: "14 Mar 2025",
-    },
-    {
-      id: "doc-address",
-      label: "Address Proof",
-      fileName: "electricity_bill.pdf",
-      status: "pending",
-      uploadedOn: "02 Sep 2026",
-    },
-    {
-      id: "doc-cert",
-      label: "Trade Certification",
-      fileName: "electrician_license.pdf",
-      status: "rejected",
-      uploadedOn: "20 Aug 2026",
-    },
-  ],
-};
+interface ProfilePageProps {
+  authInfo?: AuthInfo;
+}
 
 // ==================================================
 // SMALL HELPERS (kept local — not separate files)
@@ -125,8 +100,51 @@ const MOCK_USER: UserProfile = {
 
 const fullName = (u: UserProfile) => `${u.firstName} ${u.lastName}`;
 
+
 const initials = (u: UserProfile) =>
   `${u.firstName?.[0] ?? ""}${u.lastName?.[0] ?? ""}`.toUpperCase();
+
+const formatDate = (iso?: string) =>
+  iso
+    ? new Date(iso).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : "—";
+
+// Map backend response -> the shape this UI already uses
+function toUserProfile(
+  p: CustomerProfileResponseData,
+  auth?: AuthInfo
+): UserProfile {
+  const verified = p.verificationStatus === "VERIFIED";
+  const accountStatus: AccountStatus =
+    p.verificationStatus === "VERIFIED"
+      ? "active"
+      : p.verificationStatus === "REJECTED"
+      ? "suspended"
+      : "pending";
+
+  return {
+    profileImage: p.profileImageUrl ?? "",
+    firstName: p.firstName,
+    lastName: p.lastName,
+    username: auth?.username ?? "—",
+    email: auth?.email ?? "—",
+
+    emailVerified: verified, // set to VERIFIED when the OTP is verified
+    phone: p.phone,
+    phoneVerified: false, // no phone verification yet
+    role: auth?.role ?? "customer",
+    accountStatus,
+    accountCreated: formatDate(p.createdAt),
+    lastLogin: auth?.lastLogin ?? "—",
+    address: "Not added yet", // replace when you expose the addresses endpoint
+    bio: p.bio ?? "",
+    kycDocuments: [], // replace when KYC endpoint exists (providers)
+  };
+}
 
 function accountStatusStyle(status: AccountStatus) {
   switch (status) {
@@ -147,6 +165,7 @@ function kycStatusStyle(status: KycStatus) {
       return "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-500/10 dark:text-amber-400 dark:border-amber-500/20";
     case "rejected":
       return "bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-500/10 dark:text-rose-400 dark:border-rose-500/20";
+
   }
 }
 
@@ -179,6 +198,7 @@ function VerificationPill({ verified }: { verified: boolean }) {
 // A single label/value row used across the info sections
 function InfoRow({
   icon,
+
   label,
   value,
   trailing,
@@ -208,6 +228,10 @@ function InfoRow({
   );
 }
 
+const inputClass =
+  "w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-sm text-neutral-900 outline-none focus:border-[#B8860B] dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100";
+
+
 const fadeUp = {
   hidden: { opacity: 0, y: 12 },
   show: (i: number = 0) => ({
@@ -221,9 +245,104 @@ const fadeUp = {
 // MAIN COMPONENT
 // ==================================================
 
-export default function ProfilePage({ user = MOCK_USER }: ProfilePageProps) {
+export default function ProfilePage({ authInfo }: ProfilePageProps) {
+  const router = useRouter();
   const [imgError, setImgError] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // ---- data + mutations ----
+  const { data: profile, isLoading, isError } = useMyProfile();
+  const updateMutation = useUpdateProfile();
+  const uploadMutation = useUploadProfileImage();
+  const { data: creditSummary } = useAICreditUsageSummary();
+  const { data: aiDiagnoses } = useCustomerAIAnalyses(profile?.id);
+  const { data: aiConversations } = useAIConversations();
+  const { data: customerPayments = [] } = useCustomerPayments();
+  const { data: customerInvoices = [] } = useCustomerInvoices();
+  // const deleteMutation = useDeleteAccount();
+
+  // ---- edit form state ----
+  const [editing, setEditing] = useState(false);
+
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
+  const role = useAuthStore((state) => state.role);
+  useEffect(() => {
+    if (!isAuthenticated) {
+      router.replace("/login");
+    } else if (role === "PROVIDER") {
+      router.replace("/provider");
+    }
+  }, [isAuthenticated, role, router]);
+
+  const handleLogout = () => {
+  useAuthStore.getState().logout();
+  router.replace("/login");
+};
+  const [form, setForm] = useState({
+    firstName: "",
+    lastName: "",
+    phone: "",
+    bio: "",
+  });
+
+
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-5xl px-4 py-16 text-center text-sm text-neutral-500">
+        Loading profile...
+      </div>
+    );
+  }
+
+  if (isError || !profile) {
+    return (
+      <div className="mx-auto max-w-5xl px-4 py-16 text-center text-sm text-rose-600">
+        Could not load your profile. Please try again.
+      </div>
+    );
+  }
+
+  const user = toUserProfile(profile, authInfo);
   const isProvider = user.role === "provider";
+
+  // ---- handlers ----
+  const startEdit = () => {
+    setForm({
+      firstName: user.firstName,
+      lastName: user.lastName,
+      phone: user.phone,
+      bio: user.bio,
+    });
+    setEditing(true);
+  };
+
+  const handleSave = () => {
+
+    updateMutation.mutate(form, {
+      onSuccess: () => setEditing(false),
+    });
+  };
+
+  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImgError(false);
+    uploadMutation.mutate({ userId: profile.id, file });
+    e.target.value = ""; // allow picking the same file again
+  };
+
+  // const handleDelete = () => {
+  //   const ok = window.confirm(
+  //     "Delete your account permanently? This cannot be undone."
+  //   );
+  //   if (!ok) return;
+  //   deleteMutation.mutate(undefined, {
+  //     onSuccess: () => {
+  //       // clear your stored token here, e.g. localStorage.removeItem("token")
+  //       router.replace("/login");
+  //     },
+  //   });
+  // };
 
   return (
     <motion.div
@@ -231,6 +350,7 @@ export default function ProfilePage({ user = MOCK_USER }: ProfilePageProps) {
       animate="show"
       className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 lg:px-8"
     >
+
       {/* Page header */}
       <motion.div
         custom={0}
@@ -245,10 +365,32 @@ export default function ProfilePage({ user = MOCK_USER }: ProfilePageProps) {
             Your account details and verification status
           </p>
         </div>
-        <Button className="gap-2 bg-[#B8860B] text-white hover:bg-[#9C7209] dark:bg-[#E3B341] dark:text-neutral-900 dark:hover:bg-[#d1a437]">
-          <FiEdit2 className="h-4 w-4" />
-          Edit profile
-        </Button>
+       <div className="flex flex-wrap items-center gap-2">
+  <Button
+    variant="outline"
+    onClick={() => router.push("/")}
+    className="gap-2"
+  >
+    Home
+  </Button>
+
+  <Button
+    variant="outline"
+    onClick={handleLogout}
+    className="gap-2 border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-400"
+  >
+    <FiLogOut className="h-4 w-4" />
+    Logout
+  </Button>
+
+  <Button
+    onClick={editing ? () => setEditing(false) : startEdit}
+    className="gap-2 bg-[#B8860B] text-white hover:bg-[#9C7209] dark:bg-[#E3B341] dark:text-neutral-900 dark:hover:bg-[#d1a437]"
+  >
+    <FiEdit2 className="h-4 w-4" />
+    {editing ? "Cancel" : "Edit profile"}
+  </Button>
+</div>
       </motion.div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -259,28 +401,32 @@ export default function ProfilePage({ user = MOCK_USER }: ProfilePageProps) {
             <CardContent className="-mt-10 flex flex-col items-center px-6 pb-6 text-center">
               <div className="relative">
                 <Avatar className="h-24 w-24 border-4 border-white shadow-sm dark:border-neutral-950">
-                  {user.profileImage && !imgError ? (
-                    <AvatarImage
-                      
-                      src={user.profileImage}
-                    >
-                      <Image
-                        src={user.profileImage}
-                        alt={fullName(user)}
-                        width={96}
-                        height={96}
-                        onError={() => setImgError(true)}
-                        className="h-full w-full object-cover"
-                      />
-                    </AvatarImage>
-                  ) : null}
+                 {user.profileImage && !imgError ? (
+  <AvatarImage
+    src={user.profileImage}
+    alt={fullName(user)}
+    onError={() => setImgError(true)}
+  />
+) : null}
                   <AvatarFallback className="bg-[#FBF3DE] text-lg font-semibold text-[#96730B] dark:bg-[#B8860B]/20 dark:text-[#E3B341]">
                     {initials(user)}
                   </AvatarFallback>
                 </Avatar>
+
+                {/* hidden file input, triggered by the camera button */}
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleImageChange}
+                />
                 <button
                   aria-label="Change profile photo"
-                  className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-600 shadow-sm transition hover:text-[#B8860B] dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadMutation.isPending}
+                  className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full border border-neutral-200 bg-white text-neutral-600 shadow-sm transition hover:text-[#B8860B] disabled:opacity-50 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300"
+
                 >
                   <FiCamera className="h-3.5 w-3.5" />
                 </button>
@@ -290,8 +436,11 @@ export default function ProfilePage({ user = MOCK_USER }: ProfilePageProps) {
                 {fullName(user)}
               </h2>
               <p className="text-sm text-neutral-500 dark:text-neutral-400">
-                @{user.username}
+                @{user.firstName}
               </p>
+              {uploadMutation.isPending && (
+                <p className="mt-1 text-xs text-neutral-500">Uploading image...</p>
+              )}
 
               <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                 <Badge
@@ -310,6 +459,7 @@ export default function ProfilePage({ user = MOCK_USER }: ProfilePageProps) {
 
               <Separator className="my-5" />
 
+
               <div className="w-full space-y-3 text-left">
                 <div className="flex items-center gap-2 text-xs text-neutral-500 dark:text-neutral-400">
                   <FiCalendar className="h-3.5 w-3.5 flex-none" />
@@ -322,10 +472,74 @@ export default function ProfilePage({ user = MOCK_USER }: ProfilePageProps) {
               </div>
             </CardContent>
           </Card>
+
+          
         </motion.div>
 
         {/* RIGHT: detail sections */}
         <div className="space-y-6 lg:col-span-2">
+          {/* Edit form (shown only while editing) */}
+          {editing && (
+            <motion.div custom={1} variants={fadeUp}>
+              <Card className="border-[#E3C56A] dark:border-[#B8860B]/40">
+                <CardContent className="space-y-4 p-6">
+                  <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                    Edit profile
+                  </h3>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-xs text-neutral-500">First name</label>
+                      <input
+                        className={inputClass}
+                        value={form.firstName}
+                        onChange={(e) => setForm({ ...form, firstName: e.target.value })}
+                      />
+
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs text-neutral-500">Last name</label>
+                      <input
+                        className={inputClass}
+                        value={form.lastName}
+                        onChange={(e) => setForm({ ...form, lastName: e.target.value })}
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-xs text-neutral-500">Phone</label>
+                      <input
+                        className={inputClass}
+                        value={form.phone}
+                        onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-xs text-neutral-500">Bio</label>
+                      <textarea
+                        rows={3}
+                        className={inputClass}
+                        value={form.bio}
+                        onChange={(e) => setForm({ ...form, bio: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end gap-2">
+                    <Button variant="outline" onClick={() => setEditing(false)}>
+                      Cancel
+                    </Button>
+                    <Button
+
+                      onClick={handleSave}
+                      disabled={updateMutation.isPending}
+                      className="bg-[#B8860B] text-white hover:bg-[#9C7209]"
+                    >
+                      {updateMutation.isPending ? "Saving..." : "Save changes"}
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </motion.div>
+          )}
+
           {/* Personal information */}
           <motion.div custom={2} variants={fadeUp}>
             <Card className="border-neutral-200 dark:border-neutral-800">
@@ -345,6 +559,7 @@ export default function ProfilePage({ user = MOCK_USER }: ProfilePageProps) {
               </CardContent>
             </Card>
           </motion.div>
+
 
           {/* Contact information */}
           <motion.div custom={3} variants={fadeUp}>
@@ -378,6 +593,7 @@ export default function ProfilePage({ user = MOCK_USER }: ProfilePageProps) {
 
           {/* Account details */}
           <motion.div custom={4} variants={fadeUp}>
+
             <Card className="border-neutral-200 dark:border-neutral-800">
               <CardContent className="p-6">
                 <h3 className="mb-1 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
@@ -400,6 +616,240 @@ export default function ProfilePage({ user = MOCK_USER }: ProfilePageProps) {
             </Card>
           </motion.div>
 
+          {/* AI Usage & Credits Section */}
+          <motion.div custom={5} variants={fadeUp}>
+            <Card className="border-neutral-200 dark:border-neutral-800">
+              <CardContent className="p-6">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 rounded-lg bg-[#FBF3DE] dark:bg-[#B8860B]/20 border border-[#E3C56A]/40 text-[#B8860B] dark:text-[#E3B341] flex items-center justify-center">
+                      <FiCpu size={16} />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                        AI Credits & Diagnostics Usage
+                      </h3>
+                      <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                        Customer AI allocation for photo diagnosis and conversational support
+                      </p>
+                    </div>
+                  </div>
+
+                  <span className="text-xs font-bold px-3 py-1 rounded-full bg-[#FBF3DE] dark:bg-[#B8860B]/20 text-[#96730B] dark:text-[#E3B341] border border-[#E3C56A]/40">
+                    {creditSummary?.balance?.remainingCredits ?? 500} / {creditSummary?.balance?.totalCredits ?? 500} Credits
+                  </span>
+                </div>
+
+                <Separator className="my-4" />
+
+                {/* Credit balance visual gauge */}
+                <div className="mb-6 p-4 rounded-2xl bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-100 dark:border-neutral-800">
+                  <div className="flex justify-between text-xs mb-2">
+                    <span className="text-neutral-500 font-medium">Free Allocation Balance</span>
+                    <span className="font-bold text-neutral-900 dark:text-neutral-100">
+                      {Math.round(((creditSummary?.balance?.remainingCredits ?? 500) / (creditSummary?.balance?.totalCredits ?? 500)) * 100)}% Available
+                    </span>
+                  </div>
+                  <div className="w-full h-2.5 rounded-full bg-neutral-200 dark:bg-neutral-700 overflow-hidden">
+                    <div
+                      className="h-full bg-gradient-to-r from-[#E3C56A] to-[#B8860B] rounded-full transition-all duration-500"
+                      style={{
+                        width: `${Math.max(0, Math.min(100, Math.round(((creditSummary?.balance?.remainingCredits ?? 500) / (creditSummary?.balance?.totalCredits ?? 500)) * 100)))}%`,
+                      }}
+                    />
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-3 gap-3 text-center">
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/60 dark:border-neutral-800">
+                      <span className="text-[10px] text-neutral-400 block uppercase font-medium">Initial Grant</span>
+                      <strong className="text-sm font-bold text-neutral-900 dark:text-neutral-100">
+                        {creditSummary?.balance?.totalCredits ?? 500}
+                      </strong>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/60 dark:border-neutral-800">
+                      <span className="text-[10px] text-neutral-400 block uppercase font-medium">Credits Used</span>
+                      <strong className="text-sm font-bold text-amber-600 dark:text-amber-400">
+                        {creditSummary?.balance?.usedCredits ?? 0}
+                      </strong>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-white dark:bg-neutral-900 border border-neutral-200/60 dark:border-neutral-800">
+                      <span className="text-[10px] text-neutral-400 block uppercase font-medium">Remaining</span>
+                      <strong className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                        {creditSummary?.balance?.remainingCredits ?? 500}
+                      </strong>
+                    </div>
+                  </div>
+                </div>
+
+                {/* AI Activity Breakdown */}
+                <div className="space-y-4">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-500">
+                    Recent AI Credit Transactions
+                  </h4>
+                  {creditSummary?.recentTransactions && creditSummary.recentTransactions.length > 0 ? (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-xs text-left">
+                        <thead className="text-[11px] text-neutral-400 border-b border-neutral-100 dark:border-neutral-800">
+                          <tr>
+                            <th className="py-2">Date</th>
+                            <th className="py-2">Activity</th>
+                            <th className="py-2">Type</th>
+                            <th className="py-2 text-right">Amount</th>
+                            <th className="py-2 text-right">Balance</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                          {creditSummary.recentTransactions.slice(0, 5).map((tx) => (
+                            <tr key={tx.id} className="py-2">
+                              <td className="py-2 text-neutral-500">
+                                {new Date(tx.createdAt).toLocaleDateString()}
+                              </td>
+                              <td className="py-2 text-neutral-800 dark:text-neutral-200 font-medium truncate max-w-[180px]">
+                                {tx.description || tx.actionType}
+                              </td>
+                              <td className="py-2">
+                                <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-neutral-100 dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300">
+                                  {tx.actionType}
+                                </span>
+                              </td>
+                              <td className={`py-2 text-right font-bold ${tx.actionType === 'INITIAL_GRANT' ? 'text-emerald-600' : 'text-amber-600'}`}>
+                                {tx.actionType === 'INITIAL_GRANT' ? `+${tx.amount}` : `-${tx.amount}`} C
+                              </td>
+                              <td className="py-2 text-right font-medium text-neutral-700 dark:text-neutral-300">
+                                {tx.remainingBalanceAfter}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-neutral-400 py-3">No credit transactions recorded yet.</p>
+                  )}
+
+                  {/* Past AI Diagnoses */}
+                  {aiDiagnoses && aiDiagnoses.length > 0 && (
+                    <div className="mt-5 pt-4 border-t border-neutral-100 dark:border-neutral-800">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-500 mb-2.5">
+                        Recent AI Household Diagnoses
+                      </h4>
+                      <div className="space-y-2">
+                        {aiDiagnoses.slice(0, 3).map((diag) => (
+                          <div
+                            key={diag.id}
+                            className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-100 dark:border-neutral-800 flex items-center justify-between text-xs"
+                          >
+                            <div>
+                              <p className="font-semibold text-neutral-900 dark:text-neutral-100">
+                                {diag.predictedProblem}
+                              </p>
+                              <p className="text-[11px] text-neutral-500">
+                                Service: {diag.recommendedServiceName} &middot; Severity: {diag.severity}
+                              </p>
+                            </div>
+                            <span className="text-[11px] font-bold text-emerald-600 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800/30">
+                              {Math.round((diag.confidence || 0.85) * 100)}% Confidence
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Past AI Conversations */}
+                  {aiConversations && aiConversations.length > 0 && (
+                    <div className="mt-5 pt-4 border-t border-neutral-100 dark:border-neutral-800">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-neutral-500 mb-2.5">
+                        Recent AI Chat Conversations
+                      </h4>
+                      <div className="space-y-2">
+                        {aiConversations.slice(0, 3).map((conv) => (
+                          <div
+                            key={conv.id}
+                            className="p-3 rounded-xl bg-neutral-50 dark:bg-neutral-800/40 border border-neutral-100 dark:border-neutral-800 flex items-center justify-between text-xs"
+                          >
+                            <div>
+                              <p className="font-semibold text-neutral-900 dark:text-neutral-100 truncate max-w-[200px]">
+                                {conv.title || 'General Chat'}
+                              </p>
+                              <p className="text-[11px] text-neutral-500">
+                                {conv.message_count} messages &middot; {new Date(conv.updated_at).toLocaleDateString()}
+                              </p>
+                            </div>
+                            <span className="text-[10px] font-medium text-neutral-500">
+                              Archived
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+
+          {/* Payments & Invoices History */}
+          <motion.div custom={4.5} variants={fadeUp}>
+            <Card className="border-neutral-200 dark:border-neutral-800">
+              <CardContent className="p-6">
+                <div className="mb-3 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                      Payments & Invoices
+                    </h3>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                      Your verified payment receipts and downloadable PDF tax invoices
+                    </p>
+                  </div>
+                  <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-700">
+                    {customerInvoices.length} Invoices
+                  </Badge>
+                </div>
+                <Separator className="mb-4" />
+
+                {customerPayments.length === 0 && customerInvoices.length === 0 ? (
+                  <p className="text-xs text-neutral-500 py-3 text-center">
+                    No payment transactions or invoices recorded yet.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {customerInvoices.map((inv) => (
+                      <div
+                        key={inv.id}
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-100 bg-neutral-50/70 p-3 dark:border-neutral-800 dark:bg-neutral-800/40"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-neutral-900 dark:text-neutral-100">
+                            {inv.invoiceNumber} · ₹{Number(inv.finalAmount).toLocaleString("en-IN")}
+                          </p>
+                          <p className="text-[11px] text-neutral-500">
+                            {inv.serviceName || `Booking ${inv.bookingId.slice(0, 8)}`} · {inv.paymentMethod} ·{" "}
+                            <span className="font-semibold text-emerald-600">{inv.paymentStatus}</span>
+                          </p>
+                        </div>
+                        <button
+                          onClick={async () => {
+                            try {
+                              await downloadInvoicePdf(inv.id, `${inv.invoiceNumber}.pdf`);
+                              toast.success(`Downloaded ${inv.invoiceNumber}.pdf`);
+                            } catch {
+                              toast.error("Failed to download PDF invoice");
+                            }
+                          }}
+                          className="flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800 hover:bg-amber-100"
+                        >
+                          <FiDownload className="h-3.5 w-3.5" />
+                          PDF
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </motion.div>
+
           {/* KYC documents — providers only */}
           {isProvider && (
             <motion.div custom={5} variants={fadeUp}>
@@ -410,6 +860,7 @@ export default function ProfilePage({ user = MOCK_USER }: ProfilePageProps) {
                       KYC documents
                     </h3>
                     <Badge
+
                       variant="outline"
                       className="border-[#E3C56A] bg-[#FBF3DE] text-[#7A5D08] dark:border-[#B8860B]/30 dark:bg-[#B8860B]/10 dark:text-[#E3B341]"
                     >
@@ -442,6 +893,7 @@ export default function ProfilePage({ user = MOCK_USER }: ProfilePageProps) {
                         </div>
 
                         <div className="flex flex-none items-center gap-2">
+
                           <span
                             className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium capitalize ${kycStatusStyle(
                               doc.status
@@ -470,6 +922,32 @@ export default function ProfilePage({ user = MOCK_USER }: ProfilePageProps) {
               </Card>
             </motion.div>
           )}
+
+          {/* Danger zone: delete account */}
+          <motion.div custom={6} variants={fadeUp}>
+            <Card className="border-rose-200 dark:border-rose-500/30">
+
+              <CardContent className="flex flex-wrap items-center justify-between gap-3 p-6">
+                <div>
+                  <h3 className="text-sm font-semibold text-rose-700 dark:text-rose-400">
+                    Delete account
+                  </h3>
+                  <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                    Permanently remove your account and profile data.
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  // onClick={handleDelete}
+                  // disabled={deleteMutation.isPending}
+                  className="gap-2 border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-400"
+                >
+                  <FiTrash2 className="h-4 w-4" />
+                  {/* {deleteMutation.isPending ? "Deleting..." : "Delete account"} */}
+                </Button>
+              </CardContent>
+            </Card>
+          </motion.div>
         </div>
       </div>
     </motion.div>

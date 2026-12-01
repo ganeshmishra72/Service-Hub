@@ -23,127 +23,113 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import ProviderLayout from "../Layout";
-import toast from "react-hot-toast";
+import { useMemo } from "react";
+import { useProviderBookings, useProviderPerformance } from "@/hooks/BookingHooks";
+import { useMyProviderProfile } from "@/hooks/ProviderHooks";
+import { useProviderRating } from "@/hooks/ReviewHooks";
 
 interface MetricItem {
   id: string;
   label: string;
   value: string;
-  numericVal: number; // 0 - 100 or relative
-  target: string;
-  targetNumeric: number;
-  trend: string;
-  trendDirection: "up" | "down" | "neutral";
-  isPositive: boolean;
-  status: "Excellent" | "Good" | "Needs Attention";
+  numericVal: number; // 0-100 for the progress bar
   hint: string;
 }
 
-const PERFORMANCE_METRICS: MetricItem[] = [
-  {
-    id: "jobs-completed",
-    label: "Jobs Completed",
-    value: "184",
-    numericVal: 184,
-    target: "150 / mo",
-    targetNumeric: 150,
-    trend: "+14.2% vs last month",
-    trendDirection: "up",
-    isPositive: true,
-    status: "Excellent",
-    hint: "Consistently exceeding minimum monthly activity target.",
-  },
-  {
-    id: "acceptance-rate",
-    label: "Acceptance Rate",
-    value: "96.4%",
-    numericVal: 96.4,
-    target: "Min 90%",
-    targetNumeric: 90,
-    trend: "+2.1% this week",
-    trendDirection: "up",
-    isPositive: true,
-    status: "Excellent",
-    hint: "96 out of every 100 job requests accepted without skipping.",
-  },
-  {
-    id: "cancellation-rate",
-    label: "Cancellation Rate",
-    value: "1.6%",
-    numericVal: 1.6,
-    target: "Below 3.0%",
-    targetNumeric: 3.0,
-    trend: "-0.5% decrease",
-    trendDirection: "down",
-    isPositive: true, // Lower cancellation is good
-    status: "Excellent",
-    hint: "Very low drop-off; guarantees dependable customer reliability.",
-  },
-  {
-    id: "average-rating",
-    label: "Average Rating",
-    value: "4.88 / 5.0",
-    numericVal: 97.6, // (4.88 / 5) * 100
-    target: "Min 4.5",
-    targetNumeric: 90,
-    trend: "+0.04 stars",
-    trendDirection: "up",
-    isPositive: true,
-    status: "Excellent",
-    hint: "Calculated from 128 verified customer reviews.",
-  },
-  {
-    id: "response-time",
-    label: "Avg. Response Time",
-    value: "3.2 mins",
-    numericVal: 85, // out of 100 performance scale
-    target: "Under 5 mins",
-    targetNumeric: 70,
-    trend: "45s faster",
-    trendDirection: "up",
-    isPositive: true,
-    status: "Excellent",
-    hint: "Average time to accept or respond to new dispatch pings.",
-  },
-  {
-    id: "on-time-arrival",
-    label: "On-Time Arrival",
-    value: "98.1%",
-    numericVal: 98.1,
-    target: "Min 95%",
-    targetNumeric: 95,
-    trend: "+1.2% punctuality",
-    trendDirection: "up",
-    isPositive: true,
-    status: "Excellent",
-    hint: "Arrived within scheduled customer time slot.",
-  },
-  {
-    id: "customer-satisfaction",
-    label: "Customer Satisfaction (CSAT)",
-    value: "97.4%",
-    numericVal: 97.4,
-    target: "Min 92%",
-    targetNumeric: 92,
-    trend: "+2.8% satisfaction",
-    trendDirection: "up",
-    isPositive: true,
-    status: "Excellent",
-    hint: "Percentage of customers giving 4 or 5 stars post-service.",
-  },
-];
-
-const MONTHLY_TREND = [
-  { month: "May", jobs: 122, csat: 94 },
-  { month: "Jun", jobs: 145, csat: 95 },
-  { month: "Jul", jobs: 158, csat: 96 },
-  { month: "Aug", jobs: 164, csat: 96 },
-  { month: "Sep", jobs: 172, csat: 97 },
-  { month: "Oct (MTD)", jobs: 184, csat: 98 },
-];
-
 export default function ProviderPerformance() {
   const [period, setPeriod] = useState<"30d" | "90d" | "year">("30d");
+
+  const bookingsQuery = useProviderBookings();
+  const performanceQuery = useProviderPerformance();
+  const profileQuery = useMyProviderProfile();
+  const ratingQuery = useProviderRating(profileQuery.data?.id ?? null);
+
+  const periodStart = useMemo(() => {
+    const now = new Date();
+    if (period === "30d") return new Date(now.getTime() - 30 * 86400000).getTime();
+    if (period === "90d") return new Date(now.getTime() - 90 * 86400000).getTime();
+    return new Date(now.getFullYear(), 0, 1).getTime();
+  }, [period]);
+
+  const inPeriod = useMemo(
+    () => (bookingsQuery.data ?? []).filter((b) => new Date(b.updatedAt).getTime() >= periodStart),
+    [bookingsQuery.data, periodStart]
+  );
+  const completed = useMemo(
+    () => inPeriod.filter((b) => b.status === "COMPLETED"),
+    [inPeriod]
+  );
+  const terminal = useMemo(
+    () =>
+      inPeriod.filter((b) =>
+        ["COMPLETED", "CANCELLED", "REJECTED", "FAILED"].includes(b.status)
+      ),
+    [inPeriod]
+  );
+  const completionRate = terminal.length > 0 ? Math.round((completed.length / terminal.length) * 100) : 0;
+  const averageRating = ratingQuery.data?.averageRating ?? 0;
+  const totalReviews = ratingQuery.data?.totalReviews ?? 0;
+
+  const metrics: MetricItem[] = [
+    {
+      id: "jobs-completed",
+      label: "Jobs Completed",
+      value: String(completed.length),
+      numericVal: Math.min(completed.length * 10, 100),
+      hint: "Completed bookings in the selected period (live records).",
+    },
+    {
+      id: "completion-rate",
+      label: "Completion Rate",
+      value: `${completionRate}%`,
+      numericVal: completionRate,
+      hint: "Completed share of terminal bookings in the selected period.",
+    },
+    {
+      id: "average-rating",
+      label: "Average Rating",
+      value: totalReviews > 0 ? `${averageRating.toFixed(1)} / 5.0` : "No ratings",
+      numericVal: totalReviews > 0 ? (averageRating / 5) * 100 : 0,
+      hint: `Calculated from ${totalReviews} published review(s).`,
+    },
+    {
+      id: "total-reviews",
+      label: "Total Reviews",
+      value: String(totalReviews),
+      numericVal: Math.min(totalReviews * 10, 100),
+      hint: "Published reviews for this provider.",
+    },
+  ];
+
+  const monthlyTrend = useMemo(() => {
+    const buckets: { month: string; jobs: number }[] = [];
+    const now = new Date();
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      buckets.push({
+        month: d.toLocaleDateString("en-IN", { month: "short" }),
+        jobs: 0,
+      });
+    }
+    (bookingsQuery.data ?? [])
+      .filter((b) => b.status === "COMPLETED")
+      .forEach((b) => {
+        const t = new Date(b.updatedAt);
+        const key = t.toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+        const bucket = buckets.find(
+          (x, i) =>
+            new Date(now.getFullYear(), now.getMonth() - (5 - i), 1).toLocaleDateString("en-IN", {
+              month: "short",
+              year: "numeric",
+            }) === key
+        );
+        if (bucket) bucket.jobs += 1;
+      });
+    return buckets;
+  }, [bookingsQuery.data]);
+
+  const monthlyTrendTotal = monthlyTrend.reduce((s, b) => s + b.jobs, 0);
+  const monthlyTrendMax = Math.max(...monthlyTrend.map((b) => b.jobs), 0);
 
   return (
     <ProviderLayout>
@@ -160,7 +146,7 @@ export default function ProviderPerformance() {
               </Badge>
             </div>
             <p className="mt-1 text-sm text-slate-500 dark:text-neutral-400">
-              Real-time operational scores, acceptance velocity, arrival reliability, and service benchmarks.
+              Live operational scores computed from your booking and review records.
             </p>
           </div>
 
@@ -198,42 +184,26 @@ export default function ProviderPerformance() {
           </div>
         </div>
 
-        {/* TOP TIER BADGE HERO */}
+        {/* VERIFICATION & RATING SUMMARY (live facts only) */}
         <Card className="relative overflow-hidden rounded-3xl border-slate-200/80 bg-gradient-to-br from-indigo-900 via-indigo-950 to-slate-950 p-6 text-white shadow-xl dark:border-white/10">
           <div className="absolute right-0 top-0 h-64 w-64 translate-x-12 -translate-y-12 rounded-full bg-indigo-500/10 blur-3xl" />
 
           <div className="relative z-10 flex flex-col justify-between gap-6 sm:flex-row sm:items-center">
             <div className="flex items-center gap-4">
-              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 shadow-lg shadow-orange-500/30 text-white">
+              <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-lg text-white">
                 <FiAward className="h-8 w-8" />
               </span>
               <div>
-                <span className="rounded-full bg-amber-400/20 px-2.5 py-0.5 text-xs font-bold text-amber-300">
-                  TOP 5% OF SERVICEHUB PARTNERS
+                <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-xs font-bold text-slate-200">
+                  {profileQuery.data ? `VERIFICATION: ${profileQuery.data.verificationStatus}` : "PROVIDER PROFILE"}
                 </span>
                 <h2 className="mt-1 text-2xl font-black">
-                  Platinum Elite Provider
+                  {totalReviews > 0 ? `${averageRating.toFixed(1)} average rating` : "No ratings yet"}
                 </h2>
                 <p className="mt-0.5 text-xs text-slate-300">
-                  You maintain 96%+ acceptance and 4.8+ rating. Enjoy 2% lower platform fees and priority job dispatch.
+                  {completed.length} completed job(s) in the selected period. Acceptance, arrival,
+                  and response-time tracking are not supported by the backend and are not shown.
                 </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-4 border-t border-white/10 pt-4 sm:border-t-0 sm:pt-0">
-              <div className="text-center">
-                <span className="text-2xl font-black text-amber-300">₹0</span>
-                <p className="text-[10px] text-slate-400">Security Deposit</p>
-              </div>
-              <div className="h-8 w-px bg-white/20" />
-              <div className="text-center">
-                <span className="text-2xl font-black text-emerald-300">8%</span>
-                <p className="text-[10px] text-slate-400">Reduced Comm.</p>
-              </div>
-              <div className="h-8 w-px bg-white/20" />
-              <div className="text-center">
-                <span className="text-2xl font-black text-sky-300">Instant</span>
-                <p className="text-[10px] text-slate-400">Payouts</p>
               </div>
             </div>
           </div>
@@ -246,7 +216,7 @@ export default function ProviderPerformance() {
           </h3>
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {PERFORMANCE_METRICS.map((metric) => (
+            {metrics.map((metric) => (
               <Card
                 key={metric.id}
                 className="gap-3 rounded-2xl border-slate-200/80 bg-white/80 p-5 shadow-sm transition hover:border-indigo-300 dark:border-white/10 dark:bg-neutral-900/80"
@@ -255,26 +225,14 @@ export default function ProviderPerformance() {
                   <span className="text-xs font-semibold text-slate-500 dark:text-neutral-400">
                     {metric.label}
                   </span>
-                  <Badge className="bg-emerald-100 text-[10px] font-semibold text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                    {metric.status}
+                  <Badge className="bg-indigo-100 text-[10px] font-semibold text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300">
+                    Live
                   </Badge>
                 </div>
 
                 <div className="flex items-baseline justify-between">
                   <span className="text-2xl font-black tracking-tight text-slate-900 dark:text-white">
                     {metric.value}
-                  </span>
-                  <span
-                    className={`flex items-center text-xs font-semibold ${
-                      metric.isPositive ? "text-emerald-600" : "text-rose-500"
-                    }`}
-                  >
-                    {metric.trendDirection === "up" ? (
-                      <FiArrowUpRight className="mr-0.5" />
-                    ) : (
-                      <FiArrowDownRight className="mr-0.5" />
-                    )}
-                    {metric.trend}
                   </span>
                 </div>
 
@@ -290,10 +248,6 @@ export default function ProviderPerformance() {
                       className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-500"
                     />
                   </div>
-                  <div className="flex justify-between text-[10px] text-slate-400">
-                    <span>Target: {metric.target}</span>
-                    <span>Achieved: {metric.value}</span>
-                  </div>
                 </div>
 
                 <p className="border-t border-slate-100 pt-2 text-[11px] text-slate-500 dark:border-white/5 dark:text-neutral-400">
@@ -304,7 +258,7 @@ export default function ProviderPerformance() {
           </div>
         </div>
 
-        {/* CHARTS: 6-MONTH JOBS COMPLETED TREND & CSAT GRAPH */}
+        {/* CHARTS: 6-MONTH JOBS COMPLETED TREND (live records) */}
         <div className="grid gap-6 lg:grid-cols-2">
           {/* Monthly Completed Jobs Bar Chart */}
           <Card className="rounded-3xl border-slate-200/80 bg-white/80 p-6 shadow-sm dark:border-white/10 dark:bg-neutral-900/80">
@@ -314,17 +268,17 @@ export default function ProviderPerformance() {
                   Completed Jobs Trend
                 </h3>
                 <p className="text-xs text-slate-500">
-                  Consecutive monthly job volume progression
+                  Live completed-job counts per month
                 </p>
               </div>
               <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                +50.8% Growth
+                {monthlyTrendTotal} total
               </Badge>
             </div>
 
             <div className="mt-8 flex h-52 items-end justify-between gap-3 sm:gap-6">
-              {MONTHLY_TREND.map((item) => {
-                const heightPct = Math.round((item.jobs / 200) * 100);
+              {monthlyTrend.map((item) => {
+                const heightPct = monthlyTrendMax > 0 ? Math.max(Math.round((item.jobs / monthlyTrendMax) * 100), 6) : 6;
                 return (
                   <div
                     key={item.month}
@@ -351,53 +305,36 @@ export default function ProviderPerformance() {
             </div>
           </Card>
 
-          {/* Customer Satisfaction (CSAT) Trend Chart */}
+          {/* Customer Satisfaction (no CSAT backend metric: rating summary instead) */}
           <Card className="rounded-3xl border-slate-200/80 bg-white/80 p-6 shadow-sm dark:border-white/10 dark:bg-neutral-900/80">
             <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                  Customer Satisfaction Index
+                  Review Summary
                 </h3>
                 <p className="text-xs text-slate-500">
-                  CSAT positive feedback score percentage
+                  Live published-review aggregate (CSAT tracking is not supported)
                 </p>
               </div>
               <Badge className="bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                98% Current
+                {totalReviews} reviews
               </Badge>
             </div>
 
-            <div className="mt-8 flex h-52 items-end justify-between gap-3 sm:gap-6">
-              {MONTHLY_TREND.map((item) => {
-                const heightPct = Math.round(((item.csat - 90) / 10) * 80 + 20);
-                return (
-                  <div
-                    key={item.month}
-                    className="group relative flex h-full flex-1 flex-col items-center justify-end"
-                  >
-                    <div className="pointer-events-none absolute -top-8 hidden rounded bg-emerald-600 px-1.5 py-0.5 text-[10px] font-bold text-white shadow group-hover:block">
-                      {item.csat}% CSAT
-                    </div>
-
-                    <div
-                      style={{ height: `${heightPct}%` }}
-                      className="w-full rounded-xl bg-gradient-to-t from-emerald-500 to-teal-400 transition-all duration-300 group-hover:from-emerald-400 group-hover:to-teal-300 shadow-sm"
-                    />
-
-                    <span className="mt-2 text-xs font-semibold text-slate-600 dark:text-neutral-300">
-                      {item.month}
-                    </span>
-                    <span className="text-[10px] font-medium text-slate-400">
-                      {item.csat}%
-                    </span>
-                  </div>
-                );
-              })}
+            <div className="mt-8 flex h-52 flex-col items-center justify-center gap-2">
+              <span className="text-5xl font-black text-slate-900 dark:text-white">
+                {totalReviews > 0 ? averageRating.toFixed(1) : "—"}
+              </span>
+              <span className="text-xs text-slate-500">
+                {totalReviews > 0
+                  ? `Average of ${totalReviews} published review(s)`
+                  : "No published reviews yet"}
+              </span>
             </div>
           </Card>
         </div>
 
-        {/* TIPS & AI RECOMMENDATIONS */}
+        {/* TIPS: no recommendation backend — static product guidance only */}
         <Card className="rounded-3xl border-indigo-200/70 bg-gradient-to-br from-indigo-50/50 to-white p-6 shadow-sm dark:border-indigo-500/20 dark:from-neutral-900 dark:to-neutral-900/50">
           <div className="flex items-start gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-indigo-600 text-white shadow-md shadow-indigo-500/25">
@@ -405,13 +342,13 @@ export default function ProviderPerformance() {
             </span>
             <div className="space-y-1">
               <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                Pro Growth Recommendations
+                Pro Growth Guidance
               </h4>
               <p className="text-xs text-slate-600 dark:text-neutral-300">
-                • Enable <strong>Evening Emergency Availability (8 PM - 10 PM)</strong> to unlock an estimated ₹4,500 extra weekly earnings.
+                • Completed jobs and steady ratings build your public profile.
               </p>
               <p className="text-xs text-slate-600 dark:text-neutral-300">
-                • Your arrival punctuality in Sector 78 and Sector 50 is 100%. Maintaining this qualifies you for the annual Excellence Trophy.
+                • Personalized earning tips are unavailable: no analytics backend exists.
               </p>
             </div>
           </div>

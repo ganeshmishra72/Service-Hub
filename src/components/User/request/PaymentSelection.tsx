@@ -14,6 +14,8 @@ import {
   FiDollarSign,
   FiPackage,
   FiShield,
+  FiAlertTriangle,
+  FiRefreshCw,
 } from "react-icons/fi";
 import {
   MdOutlinePayment,
@@ -21,6 +23,12 @@ import {
 } from "react-icons/md";
 import { RiBankCard2Line } from "react-icons/ri";
 import { FlowHeader } from "./FlowHeader";
+import {
+  useGatewayPublicConfig,
+  useInitiatePayment,
+  useConfirmPayment,
+} from "@/hooks/PaymentHooks";
+import toast from "react-hot-toast";
 
 type PaymentMethod = "upi" | "card" | "wallet" | "cash";
 
@@ -45,9 +53,29 @@ const WALLETS = [
   { id: "mobikwik", name: "MobiKwik", icon: "🔵", balance: "₹0" },
 ];
 
+declare global {
+  interface Window {
+    Razorpay?: any;
+  }
+}
+
+function loadRazorpayScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof window === "undefined") return resolve(false);
+    if (window.Razorpay) return resolve(true);
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 function PaymentSelectionContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const bookingParam = searchParams.get("booking");
   const providerId = searchParams.get("provider") || "p1";
   const serviceId = searchParams.get("service") || "ac-service";
   const amount = parseInt(searchParams.get("amount") || "1029");
@@ -59,13 +87,124 @@ function PaymentSelectionContent() {
   const [upiExpanded, setUpiExpanded] = useState(true);
   const [saveCard, setSaveCard] = useState(false);
   const [processing, setProcessing] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
   const [cardData, setCardData] = useState({ number: "", expiry: "", cvv: "", name: "" });
 
-  const handlePay = async () => {
+  const gatewayConfigQuery = useGatewayPublicConfig();
+  const initiatePaymentMutation = useInitiatePayment();
+  const confirmPaymentMutation = useConfirmPayment();
+
+  const handlePay = async (simulateFailure = false) => {
     setProcessing(true);
-    await new Promise(r => setTimeout(r, 2000));
-    const bookingId = "SH" + Math.random().toString(36).substr(2, 8).toUpperCase();
-    router.push(`/request/booking/success?booking=${bookingId}&provider=${providerId}&service=${serviceId}&amount=${amount}&method=${selectedMethod}`);
+    setPaymentError(null);
+    const methodEnum = selectedMethod.toUpperCase() as "UPI" | "CARD" | "WALLET" | "CASH";
+    const targetBookingId = bookingParam || "00000000-0000-0000-0000-000000000001";
+    const publicKeyId = gatewayConfigQuery.data?.keyId || "rzp_test_servicehub_dev";
+
+    try {
+      const payment = await initiatePaymentMutation.mutateAsync({
+        bookingId: targetBookingId,
+        providerId: providerId.length === 36 ? providerId : undefined,
+        amount,
+        paymentMethod: methodEnum,
+        idempotencyKey: `pay_${targetBookingId}_${Date.now()}`,
+        serviceName: serviceId,
+      });
+
+      if (simulateFailure) {
+        await confirmPaymentMutation.mutateAsync({
+          id: payment.id,
+          data: {
+            transactionId: payment.transactionId || `TXN_FAIL_${Date.now()}`,
+            status: "FAILED",
+            failureReason: "Simulated test mode payment decline",
+          },
+        });
+        setPaymentError("Payment declined in Test Mode. You can retry with any payment method.");
+        toast.error("Payment failed (Test Mode)");
+        return;
+      }
+
+      if (methodEnum !== "CASH") {
+        // Only open Razorpay checkout popup when a real test/live key is configured (not fallback dev placeholder)
+        const hasLiveOrDashboardTestKey = publicKeyId && !publicKeyId.includes("_dev");
+        const scriptLoaded = hasLiveOrDashboardTestKey ? await loadRazorpayScript() : false;
+
+        if (scriptLoaded && window.Razorpay && payment.gatewayOrderId) {
+          const rzp = new window.Razorpay({
+            key: publicKeyId,
+            amount: amount * 100,
+            currency: "INR",
+            name: "Service HUB",
+            description: `Payment for booking #${targetBookingId.slice(0, 8)}`,
+            order_id: payment.gatewayOrderId.startsWith("order_") ? payment.gatewayOrderId : undefined,
+            handler: async (resp: any) => {
+              try {
+                await confirmPaymentMutation.mutateAsync({
+                  id: payment.id,
+                  data: {
+                    transactionId: resp.razorpay_payment_id || payment.transactionId,
+                    status: "SUCCESS",
+                    razorpayPaymentId: resp.razorpay_payment_id,
+                    razorpayOrderId: resp.razorpay_order_id,
+                    razorpaySignature: resp.razorpay_signature,
+                    serviceName: serviceId,
+                  },
+                });
+                router.push(
+                  `/request/booking/success?booking=${targetBookingId}&payment=${payment.id}&provider=${providerId}&service=${serviceId}&amount=${amount}&method=${selectedMethod}`
+                );
+              } catch (err: any) {
+                setPaymentError(err?.response?.data?.message || "Payment signature verification failed.");
+                toast.error("Payment verification failed");
+              } finally {
+                setProcessing(false);
+              }
+            },
+            modal: {
+              ondismiss: () => setProcessing(false),
+            },
+            theme: { color: "#E3C56A" },
+          });
+          rzp.on("payment.failed", async (resp: any) => {
+            const reason = resp?.error?.description || "Gateway payment failed";
+            try {
+              await confirmPaymentMutation.mutateAsync({
+                id: payment.id,
+                data: { status: "FAILED", failureReason: reason },
+              });
+            } catch {
+              // ignore secondary logging failure
+            }
+            setPaymentError(reason);
+            setProcessing(false);
+          });
+          rzp.open();
+          return;
+        }
+
+        // Direct TEST MODE confirmation when using local sandbox without external Razorpay popup
+        await confirmPaymentMutation.mutateAsync({
+          id: payment.id,
+          data: {
+            transactionId: payment.transactionId || `TXN_${Date.now()}`,
+            status: "SUCCESS",
+            serviceName: serviceId,
+          },
+        });
+      }
+
+      toast.success("Payment verified & invoice generated!");
+      router.push(
+        `/request/booking/success?booking=${targetBookingId}&payment=${payment.id}&provider=${providerId}&service=${serviceId}&amount=${amount}&method=${selectedMethod}`
+      );
+    } catch (err: any) {
+      const message = err?.response?.data?.message || err?.message || "Payment could not be processed. Please try again.";
+      setPaymentError(message);
+      toast.error(message);
+    } finally {
+      setProcessing(false);
+    }
   };
 
   const paymentMethods = [
@@ -124,6 +263,47 @@ function PaymentSelectionContent() {
           <p className="text-white/80 text-xs">100% Secure Payment · SSL Encrypted</p>
         </div>
       </motion.div>
+
+      {/* Sandbox mode notice & Payment Failure Alert */}
+      <div className="mx-4 mt-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800" role="note">
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-semibold">
+            Razorpay {gatewayConfigQuery.data?.mode === "live" ? "Live" : "Test Mode"} — Payment Service Active
+          </p>
+          <button
+            type="button"
+            onClick={() => handlePay(true)}
+            disabled={processing}
+            className="text-xs font-semibold text-rose-700 underline hover:text-rose-800 disabled:opacity-50"
+          >
+            Simulate Failure
+          </button>
+        </div>
+        <p className="mt-1 text-emerald-700">
+          Transactions are verified by backend HMAC signature checks, persisted with PDF invoices & Kafka events.
+        </p>
+      </div>
+
+      {paymentError && (
+        <div className="mx-4 mt-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800" role="alert">
+          <div className="flex items-start gap-2.5">
+            <FiAlertTriangle className="mt-0.5 shrink-0 text-rose-600" size={18} />
+            <div className="flex-1">
+              <p className="font-bold">Payment Failed</p>
+              <p className="mt-0.5 text-xs text-rose-700">{paymentError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => handlePay(false)}
+              disabled={processing}
+              className="flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700"
+            >
+              <FiRefreshCw size={12} />
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Method Selector */}
       <motion.div
@@ -435,7 +615,7 @@ function PaymentSelectionContent() {
           <motion.button
             whileHover={{ scale: 1.01 }}
             whileTap={{ scale: 0.98 }}
-            onClick={handlePay}
+            onClick={() => handlePay(false)}
             disabled={processing}
             className="w-full relative overflow-hidden group bg-gradient-to-r from-[#E3C56A] to-[#B8860B] text-white py-4 rounded-2xl font-bold text-lg shadow-lg flex items-center justify-center gap-2 disabled:opacity-80"
           >

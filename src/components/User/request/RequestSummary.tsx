@@ -14,16 +14,18 @@ import {
   FiSearch,
 } from "react-icons/fi";
 import { FlowHeader } from "./FlowHeader";
-import { SERVICES } from "@/lib/services-data";
+import { readFunnelParams, withFunnelParams } from "@/lib/funnel-params";
+import { useFunnelService } from "@/hooks/ServiceHook";
 
 function RequestSummaryContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const serviceId = searchParams.get("service") || "";
-  const service = SERVICES.find((s) => s.id === serviceId) || SERVICES[0] || { name: "AC Service" };
+  const funnel = readFunnelParams(searchParams);
+  const { service: liveService } = useFunnelService(funnel.service);
+  const serviceName = liveService?.name ?? "Selected service";
 
   const handleEdit = (route: string) => {
-    router.push(`/request/${route}?service=${serviceId}`);
+    router.push(withFunnelParams(`/request/${route}`, funnel));
   };
 
   const containerVariants = {
@@ -57,7 +59,7 @@ function RequestSummaryContent() {
               <FiFileText size={24} />
               <h2 className="text-xl font-bold">Review your request before we find providers</h2>
             </div>
-            <p className="text-white/90 text-sm">{service.name}</p>
+            <p className="text-white/90 text-sm">{serviceName}</p>
           </motion.div>
 
           <motion.div
@@ -77,7 +79,7 @@ function RequestSummaryContent() {
                 </div>
                 <div>
                   <h4 className="text-sm text-gray-500 font-medium">Service</h4>
-                  <p className="font-semibold text-gray-900">{service.name}</p>
+                  <p className="font-semibold text-gray-900">{serviceName}</p>
                   <p className="text-sm text-gray-500">₹399 – ₹799</p>
                 </div>
               </div>
@@ -193,7 +195,7 @@ function RequestSummaryContent() {
         <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-100 p-4 pb-6 z-10 shadow-[0_-4px_20px_rgba(0,0,0,0.05)]">
           <div className="max-w-3xl mx-auto flex flex-col items-center">
             <button
-              onClick={() => router.push(`/request/providers?service=${serviceId}`)}
+              onClick={() => router.push(withFunnelParams("/request/providers", funnel))}
               className="w-full relative overflow-hidden group bg-[#E3C56A] hover:bg-[#B8860B] text-white py-4 rounded-xl font-semibold text-lg transition-colors flex items-center justify-center gap-2"
             >
               <div className="absolute inset-0 bg-white/20 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700 ease-in-out" />

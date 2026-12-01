@@ -6,78 +6,26 @@ import {
   FiChevronDown,
   FiSearch,
   FiTool,
-  FiZap,
-  FiWind,
   FiGrid,
   FiAlertTriangle,
   FiChevronRight,
-  FiCheckCircle,
-  FiXCircle,
   FiLogIn,
 } from "react-icons/fi";
-import { GiBroom, GiHammerNails } from "react-icons/gi";
-import { TbCarFan1 } from "react-icons/tb";
 
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import Layout from "./Layout";
+import RecentServices from "./RecentServices";
 import { useAuthStore } from "@/store/AuthStore";
+import { useCategories } from "@/hooks/CategoryHook";
+import { useServices } from "@/hooks/ServiceHook";
 
 // ==================================================
-// TYPES
+// MAIN COMPONENT
 // ==================================================
-
-type ServiceStatus = "completed" | "cancelled";
-
-interface Category {
-  id: string;
-  label: string;
-  icon: React.ReactNode;
-}
-
-interface PopularService {
-  id: string;
-  name: string;
-  priceFrom: string;
-  icon: React.ReactNode;
-}
-
-interface RecentService {
-  id: string;
-  name: string;
-  date: string;
-  status: ServiceStatus;
-}
 
 interface HomeDashboardProps {
   profileImage?: string;
 }
-
-// ==================================================
-// MOCK DATA
-// ==================================================
-
-const CATEGORIES: Category[] = [
-  { id: "plumbing", label: "Plumbing", icon: <FiTool className="h-5 w-5" /> },
-  { id: "electrical", label: "Electrical", icon: <FiZap className="h-5 w-5" /> },
-  { id: "ac-repair", label: "AC Repair", icon: <FiWind className="h-5 w-5" /> },
-  { id: "cleaning", label: "Cleaning", icon: <GiBroom className="h-5 w-5" /> },
-  { id: "carpentry", label: "Carpentry", icon: <GiHammerNails className="h-5 w-5" /> },
-  { id: "view-all", label: "View All", icon: <FiGrid className="h-5 w-5" /> },
-];
-
-const POPULAR_SERVICES: PopularService[] = [
-  { id: "ac-service", name: "AC Service", priceFrom: "₹499", icon: <FiWind className="h-6 w-6" /> },
-  { id: "fan-repair", name: "Fan Repair", priceFrom: "₹199", icon: <TbCarFan1 className="h-6 w-6" /> },
-  { id: "plumbing", name: "Plumbing", priceFrom: "₹149", icon: <FiTool className="h-6 w-6" /> },
-  { id: "home-cleaning", name: "Home Cleaning", priceFrom: "₹349", icon: <GiBroom className="h-6 w-6" /> },
-];
-
-const RECENT_SERVICES: RecentService[] = [
-  { id: "r1", name: "AC Repair", date: "10 Sep", status: "completed" },
-  { id: "r2", name: "Plumbing", date: "04 Sep", status: "completed" },
-  { id: "r3", name: "Electrical", date: "29 Aug", status: "cancelled" },
-];
 
 const fadeUp = {
   hidden: { opacity: 0, y: 10 },
@@ -88,12 +36,6 @@ const fadeUp = {
   }),
 };
 
-function statusStyle(status: ServiceStatus) {
-  return status === "completed"
-    ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400"
-    : "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-400";
-}
-
 // "john smith" -> "John Smith"
 function formatName(name: string) {
   return name
@@ -102,15 +44,17 @@ function formatName(name: string) {
     .join(" ");
 }
 
-// ==================================================
-// MAIN COMPONENT
-// ==================================================
-
 export default function HomeDashboard({
   profileImage = "",
 }: HomeDashboardProps) {
   const userName = useAuthStore((state) => state.firstName);
   const isLoggedIn = Boolean(userName);
+ const { data: categories = [], isLoading, isError } = useCategories();
+ const {
+  data: services = [],
+  isLoading: servicesLoading,
+  isError: servicesError,
+} = useServices();
 
   return (
     <Layout>
@@ -186,58 +130,100 @@ export default function HomeDashboard({
                   Categories
                 </h2>
                 <div className="grid grid-cols-3 gap-3 md:grid-cols-6">
-                  {CATEGORIES.map((cat) => (
-                    <Link
-                      key={cat.id}
-                      href="/request/select-service"
-                      className="flex flex-col items-center gap-2 rounded-xl border border-neutral-100 bg-white py-4 text-center shadow-sm transition hover:-translate-y-0.5 hover:border-[#E3C56A] hover:shadow dark:border-neutral-800 dark:bg-neutral-900"
-                    >
-                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#FBF3DE] text-[#96730B] dark:bg-[#B8860B]/15 dark:text-[#E3B341]">
-                        {cat.icon}
-                      </span>
-                      <span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
-                        {cat.label}
-                      </span>
-                    </Link>
-                  ))}
-                </div>
+  {isLoading ? (
+    <div className="col-span-full py-6 text-center text-sm text-neutral-500">
+      Loading categories...
+    </div>
+  ) : isError ? (
+    <div className="col-span-full py-6 text-center text-sm text-rose-500">
+      Failed to load categories
+    </div>
+  ) : categories.length === 0 ? (
+    <div className="col-span-full py-6 text-center text-sm text-neutral-500">
+      No categories available
+    </div>
+  ) : (
+    categories.slice(0, 5).map((cat) => (
+      <Link
+        key={cat.id}
+        href={`/request/select-service?categoryId=${cat.id}`}
+        className="flex flex-col items-center gap-2 rounded-xl border border-neutral-100 bg-white py-4 text-center shadow-sm transition hover:-translate-y-0.5 hover:border-[#E3C56A] hover:shadow dark:border-neutral-800 dark:bg-neutral-900"
+      >
+        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#FBF3DE] text-[#96730B] dark:bg-[#B8860B]/15 dark:text-[#E3B341]">
+          {cat.iconUrl ? (
+            <img
+              src={cat.iconUrl}
+              alt={cat.name}
+              className="h-5 w-5 object-contain"
+            />
+          ) : (
+            <FiGrid className="h-5 w-5" />
+          )}
+        </span>
+
+        <span className="text-xs font-medium text-neutral-700 dark:text-neutral-300">
+          {cat.name}
+        </span>
+      </Link>
+    ))
+  )}
+</div>
               </motion.section>
 
               {/* Popular Services */}
-              <motion.section initial="hidden" animate="show" custom={2} variants={fadeUp}>
-                <div className="mb-3 flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-neutral-900 lg:text-base dark:text-neutral-100">
-                    Popular Services
-                  </h2>
-                  <Link
-                    href="/request/select-service"
-                    className="flex items-center text-xs font-medium text-[#96730B] lg:text-sm dark:text-[#E3B341]"
-                  >
-                    See all <FiChevronRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-                <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0 lg:grid lg:grid-cols-4 lg:gap-4 lg:overflow-visible">
-                  {POPULAR_SERVICES.map((service) => (
-                    <Link
-                      key={service.id}
-                      href="/request/select-service"
-                      className="flex w-32 flex-none flex-col items-start gap-3 rounded-xl border border-neutral-100 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#E3C56A] hover:shadow lg:w-auto dark:border-neutral-800 dark:bg-neutral-900"
-                    >
-                      <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#FBF3DE] text-[#96730B] dark:bg-[#B8860B]/15 dark:text-[#E3B341]">
-                        {service.icon}
-                      </span>
-                      <div>
-                        <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                          {service.name}
-                        </p>
-                        <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                          From {service.priceFrom}
-                        </p>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              </motion.section>
+             {/* Available Services */}
+<motion.section initial="hidden" animate="show" custom={2} variants={fadeUp}>
+  <div className="mb-3 flex items-center justify-between">
+    <h2 className="text-sm font-semibold text-neutral-900 lg:text-base dark:text-neutral-100">
+      Available Services
+    </h2>
+
+    <Link
+      href="/request/select-service"
+      className="flex items-center text-xs font-medium text-[#96730B] lg:text-sm dark:text-[#E3B341]"
+    >
+      See all <FiChevronRight className="h-3.5 w-3.5" />
+    </Link>
+  </div>
+
+  {servicesLoading ? (
+    <p className="py-6 text-center text-sm text-neutral-500">
+      Loading services...
+    </p>
+  ) : servicesError ? (
+    <p className="py-6 text-center text-sm text-rose-500">
+      Failed to load services.
+    </p>
+  ) : services.length === 0 ? (
+    <p className="py-6 text-center text-sm text-neutral-500">
+      No services available.
+    </p>
+  ) : (
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-3">
+      {services.slice(0, 5).map((service) => (
+        <Link
+          key={service.id}
+          href={`/request/select-service?serviceId=${service.id}`}
+          className="flex flex-col items-start gap-3 rounded-xl border border-neutral-100 bg-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-[#E3C56A] hover:shadow dark:border-neutral-800 dark:bg-neutral-900"
+        >
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-[#FBF3DE] text-[#96730B] dark:bg-[#B8860B]/15 dark:text-[#E3B341]">
+            <FiGrid className="h-5 w-5" />
+          </span>
+
+          <div>
+            <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
+              {service.name}
+            </p>
+
+            <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
+              From ₹{service.minPrice}
+            </p>
+          </div>
+        </Link>
+      ))}
+    </div>
+  )}
+</motion.section>
             </div>
 
             {/* Right / sidebar column */}
@@ -271,34 +257,13 @@ export default function HomeDashboard({
                         Recent Services
                       </h2>
                       <Link
-                        href="#"
+                        href="/bookings"
                         className="flex items-center text-xs font-medium text-[#96730B] lg:text-sm dark:text-[#E3B341]"
                       >
                         See all <FiChevronRight className="h-3.5 w-3.5" />
                       </Link>
                     </div>
-                    <div className="divide-y divide-neutral-100 rounded-xl border border-neutral-100 bg-white dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-900">
-                      {RECENT_SERVICES.map((service) => (
-                        <div key={service.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                          <div>
-                            <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                              {service.name}
-                            </p>
-                            <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                              {service.date}
-                            </p>
-                          </div>
-                          <Badge variant="outline" className={`gap-1 capitalize ${statusStyle(service.status)}`}>
-                            {service.status === "completed" ? (
-                              <FiCheckCircle className="h-3 w-3" />
-                            ) : (
-                              <FiXCircle className="h-3 w-3" />
-                            )}
-                            {service.status}
-                          </Badge>
-                        </div>
-                      ))}
-                    </div>
+                    <RecentServices embedded />
                   </>
                 ) : (
                   <div className="rounded-xl border border-neutral-100 bg-white p-5 dark:border-neutral-800 dark:bg-neutral-900">

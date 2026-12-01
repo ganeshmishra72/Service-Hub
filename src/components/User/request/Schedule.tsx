@@ -10,13 +10,13 @@ import {
   FiClock,
 } from "react-icons/fi";
 import { FlowHeader } from "./FlowHeader";
-import { SERVICES } from "@/lib/services-data";
+import { readFunnelParams, withFunnelParams } from "@/lib/funnel-params";
 
 function ScheduleContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const serviceId = searchParams.get("service") || "";
-  const service = SERVICES.find((s) => s.id === serviceId) || SERVICES[0];
+  const funnel = readFunnelParams(searchParams);
+  const serviceId = funnel.service || "";
 
   const [requestType, setRequestType] = useState<"now" | "later">("now");
   const [selectedNowSlot, setSelectedNowSlot] = useState("Now");
@@ -51,8 +51,42 @@ function ScheduleContent() {
     { time: "06:00 PM", booked: false },
   ];
 
+  const parseTimeSlot = (slot: string): { hours: number; minutes: number } | null => {
+    const match = slot.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+    if (!match) return null;
+    let hours = parseInt(match[1], 10);
+    const minutes = parseInt(match[2], 10);
+    const meridiem = match[3].toUpperCase();
+    if (meridiem === "PM" && hours < 12) hours += 12;
+    if (meridiem === "AM" && hours === 12) hours = 0;
+    return { hours, minutes };
+  };
+
+  const NOW_OFFSET_MINUTES: Record<string, number> = {
+    Now: 0,
+    "In 15 min": 15,
+    "In 30 min": 30,
+    "In 1 hour": 60,
+  };
+
+  const computeScheduledAt = (): string => {
+    if (requestType === "now") {
+      const at = new Date(Date.now() + (NOW_OFFSET_MINUTES[selectedNowSlot] ?? 0) * 60000);
+      return at.toISOString();
+    }
+    const day = dates[selectedDate]?.full ?? new Date();
+    const parsed = parseTimeSlot(selectedTimeSlot);
+    const at = new Date(day);
+    if (parsed) {
+      at.setHours(parsed.hours, parsed.minutes, 0, 0);
+    }
+    return at.toISOString();
+  };
+
   const handleContinue = () => {
-    router.push(`/request/summary?service=${serviceId}`);
+    router.push(
+      withFunnelParams("/request/summary", funnel, { scheduledAt: computeScheduledAt() })
+    );
   };
 
   return (

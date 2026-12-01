@@ -3,9 +3,8 @@
 
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { FiBell, FiCheck, FiSend, FiUsers, FiX } from "react-icons/fi";
+import { FiBell, FiSend, FiX } from "react-icons/fi";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 
 interface BroadcastNotificationModalProps {
   isOpen: boolean;
@@ -16,29 +15,14 @@ interface BroadcastNotificationModalProps {
 export default function BroadcastNotificationModal({
   isOpen,
   onClose,
-  onSuccess,
 }: BroadcastNotificationModalProps) {
   const [targetAudience, setTargetAudience] = useState<"all" | "providers" | "customers" | "city">("providers");
   const [selectedCity, setSelectedCity] = useState("Pune");
-  const [title, setTitle] = useState("High Demand Surge in Hinjewadi & Baner");
-  const [message, setMessage] = useState("Technicians in West Pune can earn a 20% bonus incentive on all AC & plumbing bookings completed before 8:00 PM today.");
-  const [sendPush, setSendPush] = useState(true);
-  const [sendSms, setSendSms] = useState(false);
-  const [isSending, setIsSending] = useState(false);
-  const [sentSuccess, setSentSuccess] = useState(false);
+  const [title, setTitle] = useState("");
+  const [message, setMessage] = useState("");
 
-  const handleBroadcast = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setIsSending(true);
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    setIsSending(false);
-    setSentSuccess(true);
-    setTimeout(() => {
-      setSentSuccess(false);
-      onSuccess?.();
-      onClose();
-    }, 1500);
-  };
+  // No broadcast endpoint exists in the notification-service: the form below is
+  // intentionally non-functional and sending is disabled (never fake success).
 
   return (
     <AnimatePresence>
@@ -87,20 +71,14 @@ export default function BroadcastNotificationModal({
               </div>
             </div>
 
-            {sentSuccess ? (
-              <div className="my-8 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center dark:border-emerald-500/20 dark:bg-emerald-950/20">
-                <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-emerald-600 text-white">
-                  <FiCheck className="h-6 w-6" />
-                </div>
-                <h4 className="text-base font-bold text-emerald-950 dark:text-emerald-200">
-                  Broadcast Dispatched Successfully!
-                </h4>
-                <p className="mt-1 text-xs text-emerald-800/80 dark:text-emerald-300/80">
-                  Delivered to 842 active online providers in Pune via FCM gateway.
-                </p>
-              </div>
-            ) : (
-              <form onSubmit={handleBroadcast} className="mt-5 space-y-4">
+            <div className="my-4 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
+              <p className="font-bold">Broadcasting unavailable</p>
+              <p className="mt-1">
+                The notification service exposes no broadcast endpoint, so notifications cannot
+                be sent from here. This form is disabled until the backend supports it.
+              </p>
+            </div>
+            <form onSubmit={(e) => e.preventDefault()} className="mt-5 space-y-4">
                 <div>
                   <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-neutral-400">
                     Target Audience
@@ -172,20 +150,19 @@ export default function BroadcastNotificationModal({
                 </div>
 
                 <div className="flex items-center gap-4 text-xs">
-                  <label className="flex items-center gap-2 cursor-pointer">
+                  <label className="flex items-center gap-2 opacity-50">
                     <input
                       type="checkbox"
-                      checked={sendPush}
-                      onChange={(e) => setSendPush(e.target.checked)}
+                      checked
+                      disabled
                       className="rounded accent-indigo-600"
                     />
                     <span>FCM In-App Push Alert</span>
                   </label>
-                  <label className="flex items-center gap-2 cursor-pointer">
+                  <label className="flex items-center gap-2 opacity-50">
                     <input
                       type="checkbox"
-                      checked={sendSms}
-                      onChange={(e) => setSendSms(e.target.checked)}
+                      disabled
                       className="rounded accent-indigo-600"
                     />
                     <span>Priority SMS Gateway</span>
@@ -199,25 +176,21 @@ export default function BroadcastNotificationModal({
                     onClick={onClose}
                     className="h-10 rounded-xl text-xs font-semibold"
                   >
-                    Cancel
+                    Close
                   </Button>
                   <Button
-                    type="submit"
-                    disabled={isSending || !title.trim() || !message.trim()}
-                    className="h-10 rounded-xl bg-indigo-600 px-5 text-xs font-semibold text-white shadow-md hover:bg-indigo-700"
+                    type="button"
+                    disabled
+                    title="Broadcast endpoint not available"
+                    className="h-10 rounded-xl bg-indigo-600 px-5 text-xs font-semibold text-white opacity-50"
                   >
-                    {isSending ? (
-                      "Broadcasting..."
-                    ) : (
-                      <span className="flex items-center gap-1.5">
-                        <FiSend className="h-3.5 w-3.5" />
-                        Send Broadcast
-                      </span>
-                    )}
+                    <span className="flex items-center gap-1.5">
+                      <FiSend className="h-3.5 w-3.5" />
+                      Send Broadcast
+                    </span>
                   </Button>
                 </div>
               </form>
-            )}
           </motion.div>
         </div>
       )}

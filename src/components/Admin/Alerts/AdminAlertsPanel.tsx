@@ -25,6 +25,7 @@ import {
 } from "react-icons/fi";
 import { AdminAlertItem, AlertCategory, AlertSeverity } from "@/types/adminAlerts";
 import { INITIAL_ADMIN_ALERTS } from "@/lib/admin-alerts-data";
+import { useAdminAlerts, useResolveAlert, useDismissAlert } from "@/hooks/AdminAlertHooks";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -37,7 +38,18 @@ export default function AdminAlertsPanel({
   isOpen,
   onClose,
 }: AdminAlertsPanelProps) {
+  const { data: apiAlerts } = useAdminAlerts();
+  const resolveMutation = useResolveAlert();
+  const dismissMutation = useDismissAlert();
+
   const [alerts, setAlerts] = useState<AdminAlertItem[]>(INITIAL_ADMIN_ALERTS);
+
+  React.useEffect(() => {
+    if (apiAlerts && apiAlerts.length > 0) {
+      setAlerts(apiAlerts);
+    }
+  }, [apiAlerts]);
+
   const [filterCategory, setFilterCategory] = useState<string>("ALL");
   const [filterSeverity, setFilterSeverity] = useState<string>("ALL");
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -48,6 +60,7 @@ export default function AdminAlertsPanel({
   };
 
   const handleResolveAlert = (id: string) => {
+    resolveMutation.mutate(id);
     setAlerts((prev) =>
       prev.map((a) => (a.id === id ? { ...a, status: "RESOLVED" } : a))
     );
@@ -55,6 +68,7 @@ export default function AdminAlertsPanel({
   };
 
   const handleDismissAlert = (id: string) => {
+    dismissMutation.mutate(id);
     setAlerts((prev) => prev.filter((a) => a.id !== id));
     showToast(`Alert #${id} dismissed.`);
   };

@@ -1,24 +1,46 @@
 // app/admin/settings/page.tsx
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import AdminLayout from "@/components/Admin/Layout/AdminLayout";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { FiCheckCircle, FiLock, FiPercent, FiSave, FiSettings, FiShield } from "react-icons/fi";
+import { FiSave } from "react-icons/fi";
+import toast from "react-hot-toast";
+import { useSystemSettings, useUpdateSystemSettings } from "@/hooks/SettingsHooks";
 
 export default function AdminSettingsPage() {
+  const { data: settings, isLoading } = useSystemSettings();
+  const updateMutation = useUpdateSystemSettings();
+
   const [takeRate, setTakeRate] = useState("12.0");
   const [autoDispatchRadius, setAutoDispatchRadius] = useState("8");
   const [instantPayoutMaxLimit, setInstantPayoutMaxLimit] = useState("5000");
   const [require2FAAllAdmins, setRequire2FAAllAdmins] = useState(true);
-  const [savedMsg, setSavedMsg] = useState(false);
 
-  const handleSave = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (settings) {
+      if (settings.takeRate) setTakeRate(settings.takeRate);
+      if (settings.autoDispatchRadius) setAutoDispatchRadius(settings.autoDispatchRadius);
+      if (settings.instantPayoutMaxLimit) setInstantPayoutMaxLimit(settings.instantPayoutMaxLimit);
+      if (settings.require2FAAllAdmins) setRequire2FAAllAdmins(settings.require2FAAllAdmins === "true");
+    }
+  }, [settings]);
+
+  const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSavedMsg(true);
-    setTimeout(() => setSavedMsg(false), 3000);
+    try {
+      await updateMutation.mutateAsync({
+        takeRate,
+        autoDispatchRadius,
+        instantPayoutMaxLimit,
+        require2FAAllAdmins: String(require2FAAllAdmins),
+      });
+      toast.success("System settings updated successfully!");
+    } catch {
+      toast.error("Failed to update system settings.");
+    }
   };
 
   return (
@@ -35,14 +57,9 @@ export default function AdminSettingsPage() {
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
               System Settings & Marketplace Rules
             </h1>
+            <p className="text-xs text-slate-500">Configure marketplace commission rates, matching radiuses, and payout rules.</p>
           </div>
         </div>
-
-        {savedMsg && (
-          <div className="rounded-2xl border border-emerald-300 bg-emerald-600 p-4 text-xs font-semibold text-white shadow-lg">
-            ✓ System configurations successfully updated across all server clusters!
-          </div>
-        )}
 
         <form onSubmit={handleSave} className="space-y-6">
           <Card className="p-6 border border-slate-200/80 bg-white/90 shadow-xs dark:border-white/10 dark:bg-neutral-900/80">
@@ -84,7 +101,7 @@ export default function AdminSettingsPage() {
             <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 text-xs">
               <div>
                 <label className="mb-1 block font-semibold text-slate-700 dark:text-neutral-300">
-                  Maximum Auto-Dispatch Radius (km)
+                  Auto-Dispatch Search Radius (km)
                 </label>
                 <input
                   type="text"
@@ -94,29 +111,31 @@ export default function AdminSettingsPage() {
                 />
               </div>
 
-              <div>
-                <label className="mb-1 block font-semibold text-slate-700 dark:text-neutral-300">
-                  Mandatory Two-Factor Auth for Admins
+              <div className="flex items-center gap-3 pt-5">
+                <input
+                  type="checkbox"
+                  id="twofa"
+                  checked={require2FAAllAdmins}
+                  onChange={(e) => setRequire2FAAllAdmins(e.target.checked)}
+                  className="h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500"
+                />
+                <label htmlFor="twofa" className="font-semibold text-slate-700 dark:text-neutral-300">
+                  Enforce Multi-Factor Authentication (MFA) for Admins
                 </label>
-                <div className="mt-2 flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={require2FAAllAdmins}
-                    onChange={(e) => setRequire2FAAllAdmins(e.target.checked)}
-                    className="h-4 w-4 rounded accent-indigo-600"
-                  />
-                  <span>Enforce 2FA via SMS/Authenticator for all employee roles</span>
-                </div>
               </div>
             </div>
-
-            <div className="mt-6 flex justify-end">
-              <Button type="submit" className="h-10 rounded-xl bg-indigo-600 px-6 font-semibold text-white shadow-md hover:bg-indigo-700">
-                <FiSave className="mr-2 h-4 w-4" />
-                Save System Parameters
-              </Button>
-            </div>
           </Card>
+
+          <div className="flex justify-end">
+            <Button
+              type="submit"
+              disabled={isLoading || updateMutation.isPending}
+              className="h-10 rounded-xl bg-indigo-600 px-6 text-xs font-bold text-white hover:bg-indigo-700"
+            >
+              <FiSave className="mr-2 h-4 w-4" />
+              {updateMutation.isPending ? "Saving..." : "Save Settings"}
+            </Button>
+          </div>
         </form>
       </div>
     </AdminLayout>

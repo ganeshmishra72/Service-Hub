@@ -3,6 +3,8 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import axios from "axios";
+import toast from "react-hot-toast";
 import { AnimatePresence, motion, type Variants } from "motion/react";
 import {
   FiAlertTriangle,
@@ -24,11 +26,61 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import ProviderLayout from "./Layout";
+import { ErrorState, SkeletonList } from "./Common/StateViews";
 import {
-  REQUESTS,
   RejectConfirmDialog,
   type ServiceRequest,
 } from "./Providerrequests";
+import { useAcceptBooking, useBooking, useRejectBooking } from "@/hooks/BookingHooks";
+import { useMyProviderProfile } from "@/hooks/ProviderHooks";
+import { isUuid } from "@/lib/funnel-params";
+import type { BookingResponse } from "@/types/booking";
+import { FiTool } from "react-icons/fi";
+
+interface ProviderRequestDetailsProps {
+  requestId: string;
+}
+
+function toServiceRequest(booking: BookingResponse): ServiceRequest {
+  const scheduled = new Date(booking.scheduledAt);
+  const price = booking.estimatedPrice ?? booking.finalPrice;
+  return {
+    id: booking.id,
+    customer: `Customer ${booking.customerId.slice(0, 8)}`,
+    customerRating: 0,
+    customerJobs: 0,
+    memberSince: "—",
+    service: booking.problemDescription?.slice(0, 48) || "Service request",
+    problem: booking.problemDescription || "Service request",
+    description:
+      booking.problemDescription ||
+      `Booking ${booking.id.slice(0, 8)} · status ${booking.status}`,
+    media: booking.problemImageUrl
+      ? [{ id: "m1", kind: "image", label: "Problem photo", src: booking.problemImageUrl }]
+      : [],
+    address: `Address ${booking.addressId.slice(0, 8)}`,
+    distance: "—",
+    date: Number.isNaN(scheduled.getTime())
+      ? "—"
+      : scheduled.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }),
+    time: Number.isNaN(scheduled.getTime())
+      ? "—"
+      : scheduled.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }),
+    postedAgo: `Status: ${booking.status}`,
+    estimatedPrice: price === null || price === undefined ? "Price on inspection" : `₹${price}`,
+    specialInstructions: `Booking status: ${booking.status}`,
+    icon: FiTool,
+  };
+}
+
+function backendErrorMessage(error: unknown, fallback: string): string {
+  if (axios.isAxiosError(error)) {
+    return (
+      (error.response?.data as { message?: string } | undefined)?.message || fallback
+    );
+  }
+  return fallback;
+}
 
 interface ProviderRequestDetailsProps {
   requestId: string;
@@ -48,9 +100,21 @@ export default function ProviderRequestDetails({
   requestId,
 }: ProviderRequestDetailsProps) {
   const router = useRouter();
+  const validId = isUuid(requestId) ? requestId : null;
+  const bookingQuery = useBooking(validId);
+  const acceptMutation = useAcceptBooking();
+  const rejectMutation = useRejectBooking();
+  const { data: myProfile } = useMyProviderProfile();
+
   const request: ServiceRequest | undefined = useMemo(
-    () => REQUESTS.find((r) => r.id === requestId),
-    [requestId],
+    () =>
+      bookingQuery.data
+        ? {
+            ...toServiceRequest(bookingQuery.data),
+            assignedToMe: !!myProfile?.id && bookingQuery.data.providerId === myProfile.id,
+          }
+        : undefined,
+    [bookingQuery.data, myProfile?.id]
   );
 
   const [accepted, setAccepted] = useState<boolean>(false);
@@ -58,25 +122,76 @@ export default function ProviderRequestDetails({
   const [rejectOpen, setRejectOpen] = useState<boolean>(false);
 
   const handleAccept = (): void => {
-    if (busy) return;
+    if (busy || !validId) return;
     setBusy("accept");
-    // TODO: connect accept request to backend
-    window.setTimeout(() => {
-      setBusy(null);
-      setAccepted(true);
-    }, 700);
+    acceptMutation.mutate(validId, {
+      onSuccess: () => {
+        setBusy(null);
+        setAccepted(true);
+        toast.success("Booking accepted");
+      },
+      onError: (error) => {
+        setBusy(null);
+        toast.error(backendErrorMessage(error, "Could not accept booking"));
+      },
+    });
   };
 
-  const handleRejectConfirm = (_reason: string): void => {
-    if (busy) return;
+  const handleRejectConfirm = (reason: string): void => {
+    if (busy || !validId) return;
     setBusy("reject");
-    // TODO: connect reject (with reason) to backend
-    window.setTimeout(() => {
-      setBusy(null);
-      setRejectOpen(false);
-      router.push("/provider/jobs");
-    }, 700);
+    rejectMutation.mutate(
+      { id: validId, reason },
+      {
+        onSuccess: () => {
+          setBusy(null);
+          setRejectOpen(false);
+          toast.success("Booking rejected");
+          router.push("/provider/jobs");
+        },
+        onError: (error) => {
+          setBusy(null);
+          toast.error(backendErrorMessage(error, "Could not reject booking"));
+        },
+      }
+    );
   };
+
+  /* ── Invalid id ── */
+  if (!validId) {
+    return (
+      <ProviderLayout>
+        <ErrorState
+          title="Invalid booking reference"
+          description="This link does not contain a valid booking ID. Open the request from the New Requests list."
+          errorCode="ERR_INVALID_BOOKING_ID"
+          onRetry={() => router.push("/provider/request")}
+        />
+      </ProviderLayout>
+    );
+  }
+
+  /* ── Loading / error ── */
+  if (bookingQuery.isLoading) {
+    return (
+      <ProviderLayout>
+        <SkeletonList count={2} />
+      </ProviderLayout>
+    );
+  }
+
+  if (bookingQuery.isError) {
+    return (
+      <ProviderLayout>
+        <ErrorState
+          title="Could not load request"
+          description="The booking service is unreachable or this booking no longer exists."
+          errorCode="ERR_REQUEST_UNAVAILABLE"
+          onRetry={() => bookingQuery.refetch()}
+        />
+      </ProviderLayout>
+    );
+  }
 
   /* ── Not found ── */
   if (!request) {
@@ -405,6 +520,7 @@ export default function ProviderRequestDetails({
                     ACCEPT
                   </Button>
                 </motion.div>
+                {request.assignedToMe ? (
                 <motion.div
                   whileHover={{ scale: busy ? 1 : 1.02 }}
                   whileTap={{ scale: busy ? 1 : 0.97 }}
@@ -420,6 +536,11 @@ export default function ProviderRequestDetails({
                     REJECT
                   </Button>
                 </motion.div>
+                ) : (
+                  <p className="rounded-xl bg-slate-50 px-4 py-3 text-center text-xs text-slate-500 dark:bg-white/5 dark:text-neutral-400">
+                    Open request — accept it to respond. Only assigned bookings can be rejected.
+                  </p>
+                )}
               </Card>
             )}
           </motion.div>

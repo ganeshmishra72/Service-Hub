@@ -26,8 +26,24 @@ import {
   FiUser,
   FiFileText,
   FiActivity,
+  FiDownload,
 } from "react-icons/fi";
-import { PROVIDERS } from "@/lib/providers-data";
+import { isUuid } from "@/lib/funnel-params";
+import {
+  useBooking,
+  useBookingHistory,
+  useCancelBooking,
+} from "@/hooks/BookingHooks";
+import { useInvoiceByBooking } from "@/hooks/PaymentHooks";
+import { downloadInvoicePdfByBooking } from "@/service/PaymentService";
+import { useCreateReview } from "@/hooks/ReviewHooks";
+import { useProviderRating } from "@/hooks/ReviewHooks";
+import { getProviderProfileById } from "@/service/ProviderService";
+import { useAuthStore } from "@/store/AuthStore";
+import { useQuery } from "@tanstack/react-query";
+import type { BookingResponse, BookingStatusHistoryResponse } from "@/types/booking";
+import axios from "axios";
+import toast from "react-hot-toast";
 
 const STATUS_CONFIG = {
   confirmed: { label: "Confirmed", color: "text-blue-600", bg: "bg-blue-100", dot: "bg-blue-500", pulse: false },
@@ -41,44 +57,203 @@ const STATUS_CONFIG = {
 
 type BookingStatus = keyof typeof STATUS_CONFIG;
 
-const BOOKING_TIMELINE = [
-  { id: "placed", label: "Booking Placed", time: "10:32 AM", desc: "Your booking was received", done: true },
-  { id: "confirmed", label: "Booking Confirmed", time: "10:33 AM", desc: "Service Hub confirmed your request", done: true },
-  { id: "assigned", label: "Provider Assigned", time: "10:36 AM", desc: "Rajesh Kumar accepted your request", done: true },
-  { id: "en_route", label: "Provider En Route", time: "10:45 AM", desc: "Rajesh is heading to your location", done: true, current: true },
-  { id: "arrived", label: "Provider Arrived", time: "—", desc: "Waiting for arrival", done: false },
-  { id: "in_progress", label: "Service Started", time: "—", desc: "Service will begin", done: false },
-  { id: "completed", label: "Service Completed", time: "—", desc: "Rate your experience", done: false },
-];
+/** Backend booking statuses mapped onto the UI status banner. */
+function mapStatus(status: string | undefined): BookingStatus {
+  switch (status) {
+    case "PROVIDER_ASSIGNED":
+    case "ACCEPTED":
+      return "assigned";
+    case "ON_THE_WAY":
+      return "en_route";
+    case "ARRIVED":
+      return "arrived";
+    case "IN_PROGRESS":
+      return "in_progress";
+    case "COMPLETED":
+      return "completed";
+    case "CANCELLED":
+    case "REJECTED":
+    case "FAILED":
+      return "cancelled";
+    default:
+      return "confirmed";
+  }
+}
 
-const MOCK_MEDIA = [
-  { id: 1, type: "image", thumb: "🖼️", label: "AC unit front view" },
-  { id: 2, type: "image", thumb: "📷", label: "Noisy compressor" },
-  { id: 3, type: "image", thumb: "🎥", label: "Sound recording (0:12)" },
-];
+const TIMELINE_STEPS = [
+  { id: "placed", label: "Booking Placed" },
+  { id: "confirmed", label: "Booking Confirmed" },
+  { id: "assigned", label: "Provider Assigned" },
+  { id: "en_route", label: "Provider En Route" },
+  { id: "arrived", label: "Provider Arrived" },
+  { id: "in_progress", label: "Service Started" },
+  { id: "completed", label: "Service Completed" },
+] as const;
+
+function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return `${d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · ${d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}`;
+}
+
+function backendErrorMessage(error: unknown, fallback: string): string {
+  if (axios.isAxiosError(error)) {
+    return (
+      (error.response?.data as { message?: string } | undefined)?.message || fallback
+    );
+  }
+  return fallback;
+}
+
+
+
+
 
 function BookingDetailsContent() {
   const router = useRouter();
   const params = useParams();
-  const bookingId = (params?.id as string) || "SH4X2A9Z";
-  const provider = PROVIDERS[0];
+  const rawId = (params?.id as string) || "";
+  const bookingId = isUuid(rawId) ? rawId : null;
 
-  const [status] = useState<BookingStatus>("en_route");
+  const token = useAuthStore((state) => state.accessToken);
+  const bookingQuery = useBooking(bookingId);
+  const historyQuery = useBookingHistory(bookingId);
+  const invoiceQuery = useInvoiceByBooking(bookingId);
+  const cancelMutation = useCancelBooking();
+  const reviewMutation = useCreateReview();
+
+  const booking: BookingResponse | undefined = bookingQuery.data;
+  const history: BookingStatusHistoryResponse[] = historyQuery.data ?? [];
+  const status = mapStatus(booking?.status);
+
+  const providerQuery = useQuery({
+    queryKey: ["providers", booking?.providerId],
+    queryFn: () => getProviderProfileById(booking?.providerId as string),
+    enabled: !!token && !!booking?.providerId,
+    retry: 1,
+  });
+  const providerRatingQuery = useProviderRating(booking?.providerId ?? null);
+
   const [activeTab, setActiveTab] = useState<"details" | "timeline" | "media">("details");
   const [showCancel, setShowCancel] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
   const [rating, setRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);
+  const [reviewComment, setReviewComment] = useState("");
+  const [reviewDone, setReviewDone] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const statusInfo = STATUS_CONFIG[status];
 
-  const priceBreakdown = [
-    { label: "Diagnostic Charge", amount: 299 },
-    { label: "Labour & Repair", amount: 399 },
-    { label: "Cleaning", amount: 199 },
-    { label: "Platform Fee", amount: 49 },
-    { label: "GST (18%)", amount: 83 },
-  ];
-  const total = priceBreakdown.reduce((a, i) => a + i.amount, 0);
+  const providerName = providerQuery.data
+    ? `${providerQuery.data.firstName} ${providerQuery.data.lastName}`.trim()
+    : booking?.providerId
+      ? `Provider ${booking.providerId.slice(0, 8)}`
+      : "Awaiting provider assignment";
+  const providerRating = providerRatingQuery.data?.averageRating;
+  const providerReviewCount = providerRatingQuery.data?.totalReviews;
+
+  const price = booking?.finalPrice ?? booking?.estimatedPrice ?? null;
+
+  const handleCancel = () => {
+    if (!bookingId) return;
+    setActionError(null);
+    cancelMutation.mutate(
+      { id: bookingId, reason: cancelReason.trim() || undefined },
+      {
+        onSuccess: () => {
+          setShowCancel(false);
+          toast.success("Booking cancelled");
+          router.push("/home");
+        },
+        onError: (error) => setActionError(backendErrorMessage(error, "Could not cancel booking")),
+      }
+    );
+  };
+
+  const handleSubmitReview = () => {
+    if (!bookingId || rating < 1) return;
+    setActionError(null);
+    reviewMutation.mutate(
+      {
+        bookingId,
+        rating,
+        ...(reviewComment.trim() ? { comment: reviewComment.trim() } : {}),
+      },
+      {
+        onSuccess: () => {
+          setReviewDone(true);
+          toast.success("Review submitted");
+        },
+        onError: (error) => setActionError(backendErrorMessage(error, "Could not submit review")),
+      }
+    );
+  };
+
+  const STATUS_ORDER = ["REQUESTED", "MATCHING", "PROVIDER_ASSIGNED", "ACCEPTED", "ON_THE_WAY", "ARRIVED", "IN_PROGRESS", "COMPLETED"];
+  const STEP_STATUS: Record<string, string> = {
+    placed: "REQUESTED",
+    confirmed: "REQUESTED",
+    assigned: "ACCEPTED",
+    en_route: "ON_THE_WAY",
+    arrived: "ARRIVED",
+    in_progress: "IN_PROGRESS",
+    completed: "COMPLETED",
+  };
+  const timeForStatus = (backendStatus: string): string => {
+    const entry = [...history].reverse().find((h) => h.newStatus === backendStatus);
+    return entry ? formatDateTime(entry.createdAt) : "—";
+  };
+
+  if (!bookingId) {
+    return (
+      <div className="min-h-screen bg-neutral-50 flex flex-col items-center justify-center gap-3 p-8 text-center">
+        <p className="font-bold text-neutral-900">Invalid booking reference</p>
+        <p className="text-sm text-neutral-500">This link does not contain a valid booking ID.</p>
+        <button onClick={() => router.push("/home")} className="mt-2 rounded-xl bg-[#E3C56A] px-5 py-2.5 text-sm font-bold text-white">
+          Back to Home
+        </button>
+      </div>
+    );
+  }
+
+  if (bookingQuery.isLoading) {
+    return (
+      <div className="min-h-screen bg-neutral-50 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#E3C56A]" />
+      </div>
+    );
+  }
+
+  if (bookingQuery.isError || !booking) {
+    return (
+      <div className="min-h-screen bg-neutral-50 flex flex-col items-center justify-center gap-3 p-8 text-center">
+        <p className="font-bold text-neutral-900">Could not load booking</p>
+        <p className="text-sm text-neutral-500">The booking service is unreachable or this booking no longer exists.</p>
+        <button onClick={() => bookingQuery.refetch()} className="mt-2 rounded-xl bg-[#E3C56A] px-5 py-2.5 text-sm font-bold text-white">
+          Try again
+        </button>
+      </div>
+    );
+  }
+
+  const currentIdx = STATUS_ORDER.indexOf(booking.status);
+  const timelineSteps = TIMELINE_STEPS.map((step) => {
+    const idx = STATUS_ORDER.indexOf(STEP_STATUS[step.id]);
+    const done = currentIdx >= 0 && idx >= 0 && idx <= currentIdx;
+    return {
+      ...step,
+      time: timeForStatus(STEP_STATUS[step.id]),
+      desc: done ? `Reached ${formatDateTime(booking.updatedAt)}` : "Waiting",
+      done,
+      current: false,
+    };
+  });
+  const lastDoneIdx = timelineSteps.map((s) => s.done).lastIndexOf(true);
+  if (lastDoneIdx >= 0 && currentIdx >= 0) {
+    timelineSteps[lastDoneIdx] = { ...timelineSteps[lastDoneIdx], current: true };
+  }
 
   return (
     <div className="min-h-screen bg-neutral-50 pb-32">
@@ -119,7 +294,7 @@ function BookingDetailsContent() {
             </div>
             <div>
               <p className={`font-bold text-base ${statusInfo.color}`}>{statusInfo.label}</p>
-              <p className="text-xs text-neutral-500">Est. arrival in ~12 min</p>
+              <p className="text-xs text-neutral-500">Scheduled: {formatDateTime(booking.scheduledAt)}</p>
             </div>
           </div>
           <button
@@ -140,19 +315,20 @@ function BookingDetailsContent() {
         className="mx-4 mt-4 bg-white rounded-2xl shadow-sm border border-neutral-100 p-4"
       >
         <div className="flex items-center gap-4">
-          <div className={`w-14 h-14 rounded-xl bg-gradient-to-br ${provider.avatarBg} flex items-center justify-center text-white font-black text-xl shrink-0`}>
-            {provider.initials}
+          <div className="w-14 h-14 rounded-xl bg-gradient-to-br from-[#E3C56A] to-[#B8860B] flex items-center justify-center text-white font-black text-xl shrink-0">
+            {providerName.charAt(0).toUpperCase()}
           </div>
           <div className="flex-1">
             <div className="flex items-center gap-2">
-              <h2 className="font-bold text-neutral-900">{provider.name}</h2>
-              {provider.verified && <FiShield className="text-blue-500 fill-blue-100" size={14} />}
+              <h2 className="font-bold text-neutral-900">{providerName}</h2>
             </div>
-            <p className="text-sm text-neutral-500">{provider.specialty}</p>
+            <p className="text-sm text-neutral-500">
+              {booking.providerId ? `Provider ID ${booking.providerId.slice(0, 8)}` : "No provider assigned yet"}
+            </p>
             <div className="flex items-center gap-1 mt-1">
               <FiStar className="text-amber-400 fill-amber-400" size={12} />
-              <span className="text-xs font-semibold">{provider.rating}</span>
-              <span className="text-xs text-neutral-400">· {provider.reviews} reviews</span>
+              <span className="text-xs font-semibold">{providerRating !== undefined ? providerRating.toFixed(1) : "—"}</span>
+              <span className="text-xs text-neutral-400">· {providerReviewCount ?? 0} reviews</span>
             </div>
           </div>
           <div className="flex gap-2">
@@ -210,10 +386,10 @@ function BookingDetailsContent() {
             {/* Booking Info */}
             <div className="bg-white rounded-2xl shadow-sm border border-neutral-100 overflow-hidden">
               {[
-                { icon: <FiTool className="text-amber-500" />, bg: "bg-amber-50", label: "Service", value: "AC Regular Service", sub: "Home Appliance · Category: HVAC" },
-                { icon: <FiCalendar className="text-blue-500" />, bg: "bg-blue-50", label: "Schedule", value: "Today – ASAP", sub: "Booked at 10:32 AM · Est. arrival 10:57 AM" },
-                { icon: <FiMapPin className="text-emerald-500" />, bg: "bg-emerald-50", label: "Service Address", value: "Flat 202, Sunrise Apartments", sub: "Baner Road, Pune – 411045" },
-                { icon: <FiCreditCard className="text-violet-500" />, bg: "bg-violet-50", label: "Payment", value: `₹${total.toLocaleString("en-IN")} · UPI (Google Pay)`, sub: "Transaction ID: TXN8A2X9Z" },
+                { icon: <FiTool className="text-amber-500" />, bg: "bg-amber-50", label: "Service", value: `Service ${booking.serviceId.slice(0, 8)}`, sub: `Booking ${booking.id.slice(0, 8)}` },
+                { icon: <FiCalendar className="text-blue-500" />, bg: "bg-blue-50", label: "Schedule", value: formatDateTime(booking.scheduledAt), sub: `Booked ${formatDateTime(booking.createdAt)}` },
+                { icon: <FiMapPin className="text-emerald-500" />, bg: "bg-emerald-50", label: "Service Address", value: `Address ${booking.addressId.slice(0, 8)}`, sub: "See your saved addresses for the full address" },
+                { icon: <FiCreditCard className="text-violet-500" />, bg: "bg-violet-50", label: "Payment", value: price !== null ? `₹${price.toLocaleString("en-IN")}` : "Price on inspection", sub: booking.finalPrice !== null && booking.finalPrice !== undefined ? "Final price" : "Estimated price" },
               ].map((item, i) => (
                 <div key={i} className={`flex items-center gap-4 p-4 ${i < 3 ? "border-b border-neutral-100" : ""}`}>
                   <div className={`w-10 h-10 rounded-xl ${item.bg} flex items-center justify-center shrink-0`}>
@@ -235,12 +411,8 @@ function BookingDetailsContent() {
                 <h3 className="font-bold text-neutral-900">Problem Description</h3>
               </div>
               <p className="text-sm text-neutral-700 leading-relaxed">
-                "My AC is not cooling properly and makes a loud noise when turned on. The issue started 3 days ago. I noticed some water leakage from the indoor unit as well."
+                {booking.problemDescription || "No problem description was provided for this booking."}
               </p>
-              <div className="mt-3 flex items-center gap-1.5 text-xs text-neutral-500 bg-neutral-50 px-3 py-2 rounded-lg inline-flex">
-                <FiAlertCircle size={12} className="text-violet-500" />
-                <span>AI Diagnosis: AC Compressor Failure · 87% confidence</span>
-              </div>
             </div>
 
             {/* Price Breakdown */}
@@ -250,46 +422,108 @@ function BookingDetailsContent() {
                 <h3 className="font-bold text-neutral-900">Price Breakdown</h3>
               </div>
               <div className="p-4 space-y-3">
-                {priceBreakdown.map((item, i) => (
-                  <div key={i} className="flex justify-between text-sm">
-                    <span className="text-neutral-600">{item.label}</span>
-                    <span className="font-medium text-neutral-900">₹{item.amount}</span>
-                  </div>
-                ))}
-                <div className="border-t border-dashed border-neutral-200 pt-3 flex justify-between">
-                  <span className="font-bold text-neutral-900">Total Paid</span>
-                  <span className="font-black text-lg text-neutral-900">₹{total}</span>
+                <div className="flex justify-between text-sm">
+                  <span className="text-neutral-600">Estimated price</span>
+                  <span className="font-medium text-neutral-900">
+                    {booking.estimatedPrice !== null && booking.estimatedPrice !== undefined
+                      ? `₹${booking.estimatedPrice.toLocaleString("en-IN")}`
+                      : "—"}
+                  </span>
                 </div>
+                <div className="flex justify-between text-sm">
+                  <span className="text-neutral-600">Final price</span>
+                  <span className="font-medium text-neutral-900">
+                    {booking.finalPrice !== null && booking.finalPrice !== undefined
+                      ? `₹${booking.finalPrice.toLocaleString("en-IN")}`
+                      : "Set after inspection"}
+                  </span>
+                </div>
+                <div className="border-t border-dashed border-neutral-200 pt-3 flex justify-between">
+                  <span className="font-bold text-neutral-900">Total {booking.finalPrice !== null && booking.finalPrice !== undefined ? "Charged" : "Estimate"}</span>
+                  <span className="font-black text-lg text-neutral-900">
+                    {price !== null ? `₹${price.toLocaleString("en-IN")}` : "—"}
+                  </span>
+                </div>
+                {invoiceQuery.data && (
+                  <div className="pt-2 flex items-center justify-between border-t border-neutral-100">
+                    <div>
+                      <p className="text-xs font-semibold text-emerald-700">
+                        Invoice {invoiceQuery.data.invoiceNumber}
+                      </p>
+                      <p className="text-[11px] text-neutral-500">
+                        {invoiceQuery.data.paymentMethod} · {invoiceQuery.data.paymentStatus}
+                      </p>
+                    </div>
+                    <button
+                      onClick={async () => {
+                        if (!bookingId) return;
+                        try {
+                          await downloadInvoicePdfByBooking(bookingId, `${invoiceQuery.data.invoiceNumber}.pdf`);
+                          toast.success("Invoice PDF downloaded!");
+                        } catch {
+                          toast.error("Failed to download PDF invoice.");
+                        }
+                      }}
+                      className="flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100"
+                    >
+                      <FiDownload size={13} />
+                      Download Invoice PDF
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
 
             {/* Rating (if completed) */}
             {status === "completed" && (
               <div className="bg-white rounded-2xl shadow-sm border border-neutral-100 p-5 text-center">
-                <h3 className="font-bold text-neutral-900 mb-2">Rate Your Experience</h3>
-                <div className="flex justify-center gap-2 my-3">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      key={star}
-                      onMouseEnter={() => setHoverRating(star)}
-                      onMouseLeave={() => setHoverRating(0)}
-                      onClick={() => setRating(star)}
-                    >
-                      <FiStar
-                        size={32}
-                        className={`transition-all ${star <= (hoverRating || rating) ? "fill-amber-400 text-amber-400" : "text-neutral-300"}`}
-                      />
-                    </button>
-                  ))}
-                </div>
-                {rating > 0 && (
-                  <motion.button
-                    initial={{ opacity: 0, scale: 0.9 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    className="mt-2 bg-[#E3C56A] text-white px-6 py-2.5 rounded-xl font-bold hover:bg-[#B8860B] transition-colors"
-                  >
-                    Submit Review
-                  </motion.button>
+                {reviewDone ? (
+                  <>
+                    <h3 className="font-bold text-neutral-900 mb-2">Thanks for your feedback</h3>
+                    <p className="text-sm text-neutral-500">Your review helps providers improve.</p>
+                  </>
+                ) : (
+                  <>
+                    <h3 className="font-bold text-neutral-900 mb-2">Rate Your Experience</h3>
+                    <div className="flex justify-center gap-2 my-3">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          onMouseEnter={() => setHoverRating(star)}
+                          onMouseLeave={() => setHoverRating(0)}
+                          onClick={() => setRating(star)}
+                          aria-label={`Rate ${star} star${star > 1 ? "s" : ""}`}
+                        >
+                          <FiStar
+                            size={32}
+                            className={`transition-all ${star <= (hoverRating || rating) ? "fill-amber-400 text-amber-400" : "text-neutral-300"}`}
+                          />
+                        </button>
+                      ))}
+                    </div>
+                    <textarea
+                      value={reviewComment}
+                      onChange={(e) => setReviewComment(e.target.value)}
+                      placeholder="Tell us how the service went (optional)"
+                      rows={3}
+                      maxLength={2000}
+                      className="w-full rounded-xl border border-neutral-200 px-3 py-2.5 text-sm outline-none focus:border-[#E3C56A]"
+                    />
+                    {actionError && (
+                      <p role="alert" className="mt-2 text-xs font-medium text-rose-600">{actionError}</p>
+                    )}
+                    {rating > 0 && (
+                      <motion.button
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        onClick={handleSubmitReview}
+                        disabled={reviewMutation.isPending}
+                        className="mt-3 bg-[#E3C56A] text-white px-6 py-2.5 rounded-xl font-bold hover:bg-[#B8860B] transition-colors disabled:opacity-60"
+                      >
+                        {reviewMutation.isPending ? "Submitting..." : "Submit Review"}
+                      </motion.button>
+                    )}
+                  </>
                 )}
               </div>
             )}
@@ -320,13 +554,21 @@ function BookingDetailsContent() {
             <div className="bg-white rounded-2xl shadow-sm border border-neutral-100 p-5">
               <div className="flex items-center justify-between mb-5">
                 <h3 className="font-bold text-neutral-900">Booking Timeline</h3>
-                <button className="text-xs text-[#B8860B] flex items-center gap-1 hover:underline">
+                <button
+                  onClick={() => historyQuery.refetch()}
+                  className="text-xs text-[#B8860B] flex items-center gap-1 hover:underline"
+                >
                   <FiRefreshCw size={12} />
                   Refresh
                 </button>
               </div>
+              {historyQuery.isError && (
+                <p className="mb-4 rounded-xl bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-700">
+                  Status history is unavailable right now — showing the current status only.
+                </p>
+              )}
               <div className="space-y-0">
-                {BOOKING_TIMELINE.map((step, i) => (
+                {timelineSteps.map((step, i) => (
                   <motion.div
                     key={step.id}
                     initial={{ opacity: 0, x: -16 }}
@@ -359,7 +601,7 @@ function BookingDetailsContent() {
                           <div className="w-2.5 h-2.5 bg-neutral-200 rounded-full" />
                         )}
                       </motion.div>
-                      {i < BOOKING_TIMELINE.length - 1 && (
+                      {i < timelineSteps.length - 1 && (
                         <div className={`w-0.5 h-10 mt-1 transition-colors ${step.done ? "bg-emerald-300" : "bg-neutral-200"}`} />
                       )}
                     </div>
@@ -408,29 +650,22 @@ function BookingDetailsContent() {
                 Your Uploaded Media
               </h3>
               <div className="grid grid-cols-3 gap-3">
-                {MOCK_MEDIA.map((media, i) => (
-                  <motion.div
-                    key={media.id}
-                    initial={{ opacity: 0, scale: 0.85 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    transition={{ delay: i * 0.08 }}
-                    whileTap={{ scale: 0.95 }}
-                    className="aspect-square rounded-xl bg-neutral-100 border border-neutral-200 flex flex-col items-center justify-center cursor-pointer hover:border-[#E3C56A] hover:bg-[#FBF3DE] transition-all group"
-                  >
-                    <span className="text-3xl">{media.thumb}</span>
-                    <p className="text-[10px] text-neutral-500 text-center mt-2 px-1 leading-tight">{media.label}</p>
-                  </motion.div>
-                ))}
-                {/* Add more */}
-                <motion.button
-                  initial={{ opacity: 0, scale: 0.85 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: 0.3 }}
-                  className="aspect-square rounded-xl border-2 border-dashed border-neutral-300 flex flex-col items-center justify-center hover:border-[#E3C56A] hover:bg-[#FBF3DE] transition-all"
-                >
-                  <span className="text-2xl text-neutral-300">+</span>
-                  <span className="text-[10px] text-neutral-400 mt-1">Add More</span>
-                </motion.button>
+                {booking.problemImageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={booking.problemImageUrl}
+                    alt="Problem photo"
+                    className="aspect-square w-full rounded-xl border border-neutral-200 object-cover"
+                  />
+                ) : (
+                  <div className="col-span-3 flex flex-col items-center justify-center py-8 text-center">
+                    <div className="w-16 h-16 bg-neutral-100 rounded-full flex items-center justify-center mb-3">
+                      <FiImage size={24} className="text-neutral-400" />
+                    </div>
+                    <p className="text-sm font-semibold text-neutral-700">No photos attached</p>
+                    <p className="text-xs text-neutral-400 mt-1">No problem photo was added to this booking</p>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -449,34 +684,7 @@ function BookingDetailsContent() {
               </div>
             </div>
 
-            {/* AI Report */}
-            <div className="bg-gradient-to-br from-violet-50 to-purple-50 rounded-2xl border border-violet-100 p-5">
-              <div className="flex items-center gap-2 mb-3">
-                <div className="w-8 h-8 bg-violet-100 rounded-xl flex items-center justify-center">
-                  <span className="text-sm">🤖</span>
-                </div>
-                <h3 className="font-bold text-neutral-900">AI Analysis Report</h3>
-                <span className="ml-auto text-[10px] font-bold px-2 py-0.5 bg-red-100 text-red-600 rounded-full">High Priority</span>
-              </div>
-              <p className="text-sm font-semibold text-neutral-900 mb-1">AC Compressor Failure</p>
-              <p className="text-xs text-neutral-600 leading-relaxed">
-                Based on your description and uploaded media, the AI detected symptoms consistent with compressor failure — abnormal noise patterns and reduced cooling efficiency. 87% confidence.
-              </p>
-              <div className="mt-3 bg-white/70 rounded-xl p-3">
-                <div className="flex justify-between text-xs mb-1">
-                  <span className="text-violet-700 font-semibold">Confidence</span>
-                  <span className="font-bold text-violet-900">87%</span>
-                </div>
-                <div className="h-2 bg-violet-100 rounded-full">
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: "87%" }}
-                    transition={{ delay: 0.3, duration: 1 }}
-                    className="h-2 bg-violet-500 rounded-full"
-                  />
-                </div>
-              </div>
-            </div>
+            {/* AI Report: no AI backend is configured, so no report is shown */}
           </motion.div>
         )}
       </AnimatePresence>
@@ -503,9 +711,19 @@ function BookingDetailsContent() {
                 <FiAlertCircle className="text-rose-500" size={28} />
               </div>
               <h3 className="text-xl font-black text-neutral-900 text-center mb-2">Cancel Booking?</h3>
-              <p className="text-sm text-neutral-500 text-center mb-6">
+              <p className="text-sm text-neutral-500 text-center mb-4">
                 Cancelling after provider assignment may incur a small cancellation fee of ₹49.
               </p>
+              <input
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="Reason (optional)"
+                maxLength={500}
+                className="mb-4 w-full rounded-xl border border-neutral-200 px-4 py-3 text-sm outline-none focus:border-rose-300"
+              />
+              {actionError && (
+                <p role="alert" className="mb-4 text-center text-xs font-medium text-rose-600">{actionError}</p>
+              )}
               <div className="flex gap-3">
                 <button
                   onClick={() => setShowCancel(false)}
@@ -514,10 +732,11 @@ function BookingDetailsContent() {
                   Keep Booking
                 </button>
                 <button
-                  onClick={() => { setShowCancel(false); router.push("/"); }}
-                  className="flex-1 py-4 rounded-2xl bg-rose-500 font-bold text-white hover:bg-rose-600 transition-colors"
+                  onClick={handleCancel}
+                  disabled={cancelMutation.isPending}
+                  className="flex-1 py-4 rounded-2xl bg-rose-500 font-bold text-white hover:bg-rose-600 transition-colors disabled:opacity-60"
                 >
-                  Yes, Cancel
+                  {cancelMutation.isPending ? "Cancelling..." : "Yes, Cancel"}
                 </button>
               </div>
             </motion.div>

@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
+import toast from "react-hot-toast";
 import {
   FiArrowLeft,
   FiSearch,
@@ -16,66 +18,23 @@ import {
   FiCheck,
   FiLoader,
 } from "react-icons/fi";
+import { useMyAddresses } from "@/hooks/AddressHooks";
+import type { AddressResponse } from "@/types/address";
 
 // ==================================================
 // TYPES
 // ==================================================
 
-type AddressType = "home" | "work" | "other";
-
-interface SavedAddress {
-  id: string;
-  type: AddressType;
-  label: string;
-  line: string;
-}
-
-interface SearchResult {
-  id: string;
-  title: string;
-  subtitle: string;
-}
-
-// ==================================================
-// MOCK DATA
-// ==================================================
-
-const SAVED_ADDRESSES: SavedAddress[] = [
-  {
-    id: "addr-home",
-    type: "home",
-    label: "Home",
-    line: "B-204, Silver Oak Residency, Savedi Road, Ahilyanagar, Maharashtra 414003",
-  },
-  {
-    id: "addr-work",
-    type: "work",
-    label: "Work",
-    line: "402, Tech Park Tower B, Hinjewadi Phase 1, Pune, Maharashtra 411057",
-  },
-  {
-    id: "addr-other",
-    type: "other",
-    label: "Mom's Place",
-    line: "3rd Floor, Green Valley Apartments, Baner Road, Pune, Maharashtra 411045",
-  },
-];
-
-// Mock "geocoder" — in a real app this hits a places/autocomplete API.
-const ALL_AREAS: SearchResult[] = [
-  { id: "a1", title: "Koregaon Park", subtitle: "Pune, Maharashtra" },
-  { id: "a2", title: "Baner", subtitle: "Pune, Maharashtra" },
-  { id: "a3", title: "Hinjewadi Phase 1", subtitle: "Pune, Maharashtra" },
-  { id: "a4", title: "Viman Nagar", subtitle: "Pune, Maharashtra" },
-  { id: "a5", title: "Kothrud", subtitle: "Pune, Maharashtra" },
-  { id: "a6", title: "Savedi Road", subtitle: "Ahilyanagar, Maharashtra" },
-  { id: "a7", title: "Wagholi", subtitle: "Pune, Maharashtra" },
-];
-
-function addressIcon(type: AddressType) {
-  if (type === "home") return <FiHome className="h-4 w-4" />;
-  if (type === "work") return <FiBriefcase className="h-4 w-4" />;
+function addressIcon(type: string) {
+  if (type === "HOME") return <FiHome className="h-4 w-4" />;
+  if (type === "WORK") return <FiBriefcase className="h-4 w-4" />;
   return <FiMapPin className="h-4 w-4" />;
+}
+
+function formatAddress(a: AddressResponse): string {
+  return [a.addressLine1, a.addressLine2, a.city, a.state, a.pincode]
+    .filter(Boolean)
+    .join(", ");
 }
 
 const fadeUp = {
@@ -92,39 +51,53 @@ const fadeUp = {
 // ==================================================
 
 export default function LocationSelectionPage() {
+  const router = useRouter();
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<string>("addr-home");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const [detectedLocation, setDetectedLocation] = useState<string | null>(null);
 
+  const addressesQuery = useMyAddresses();
+  const savedAddresses = useMemo(() => addressesQuery.data ?? [], [addressesQuery.data]);
+
   const isSearching = query.trim().length > 0;
 
-  const results = useMemo<SearchResult[]>(() => {
+  // No places/geocoder backend exists: search filters saved addresses only.
+  const results = useMemo<AddressResponse[]>(() => {
     if (!isSearching) return [];
     const q = query.trim().toLowerCase();
-    return ALL_AREAS.filter(
-      (a) =>
-        a.title.toLowerCase().includes(q) || a.subtitle.toLowerCase().includes(q)
-    );
-  }, [query, isSearching]);
+    return savedAddresses.filter((a) => formatAddress(a).toLowerCase().includes(q));
+  }, [query, isSearching, savedAddresses]);
 
   function handleUseCurrentLocation() {
+    if (!("geolocation" in navigator)) {
+      toast.error("Geolocation is not supported by this browser");
+      return;
+    }
     setLocating(true);
-    // TODO: replace with navigator.geolocation + reverse-geocoding call
-    setTimeout(() => {
-      setLocating(false);
-      setDetectedLocation("Savedi Road, Ahilyanagar, Maharashtra");
-      setSelectedId("current");
-    }, 1200);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        setDetectedLocation(
+          `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`
+        );
+        setSelectedId("current");
+      },
+      () => {
+        setLocating(false);
+        toast.error("Could not detect location. Check location permissions.");
+      },
+      { timeout: 15000 }
+    );
   }
 
-  function handleSelectResult(result: SearchResult) {
+  function handleSelectResult(result: AddressResponse) {
     setSelectedId(result.id);
     setQuery("");
-    setDetectedLocation(`${result.title}, ${result.subtitle}`);
+    setDetectedLocation(formatAddress(result));
   }
 
-  const canConfirm = selectedId !== "";
+  const canConfirm = selectedId !== null && selectedId !== "";
 
   return (
     <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-xl flex-col px-4 py-6 sm:px-6">
@@ -201,10 +174,10 @@ export default function LocationSelectionPage() {
                       <FiMapPin className="mt-0.5 h-4 w-4 flex-none text-[#96730B] dark:text-[#E3B341]" />
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                          {result.title}
+                          {result.addressType} {result.isDefault ? "• Default" : ""}
                         </p>
                         <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">
-                          {result.subtitle}
+                          {formatAddress(result)}
                         </p>
                       </div>
                     </button>
@@ -213,7 +186,8 @@ export default function LocationSelectionPage() {
               </ul>
             ) : (
               <p className="px-4 py-6 text-center text-sm text-neutral-500 dark:text-neutral-400">
-                No matching places found for &ldquo;{query}&rdquo;
+                No saved addresses match &ldquo;{query}&rdquo;. Search covers saved addresses
+                only (no places lookup backend).
               </p>
             )}
           </motion.div>
@@ -256,13 +230,27 @@ export default function LocationSelectionPage() {
               </button>
             </motion.div>
 
-            {/* Saved addresses */}
+            {/* Saved addresses (live) */}
             <motion.div initial="hidden" animate="show" custom={3} variants={fadeUp}>
               <h2 className="mb-2 text-sm font-semibold text-neutral-900 dark:text-neutral-100">
                 Saved Addresses
               </h2>
+              {addressesQuery.isLoading && (
+                <p className="py-4 text-center text-xs text-neutral-500">Loading addresses...</p>
+              )}
+              {addressesQuery.isError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-center text-xs text-rose-700">
+                  Could not load addresses.
+                  <button onClick={() => addressesQuery.refetch()} className="ml-2 font-bold underline">Retry</button>
+                </div>
+              )}
+              {!addressesQuery.isLoading && !addressesQuery.isError && savedAddresses.length === 0 && (
+                <p className="rounded-xl border border-dashed border-neutral-200 p-4 text-center text-xs text-neutral-500">
+                  No saved addresses yet.
+                </p>
+              )}
               <div className="divide-y divide-neutral-100 overflow-hidden rounded-xl border border-neutral-100 bg-white dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-900">
-                {SAVED_ADDRESSES.map((addr) => {
+                {savedAddresses.map((addr) => {
                   const selected = selectedId === addr.id;
                   return (
                     <button
@@ -281,22 +269,16 @@ export default function LocationSelectionPage() {
                             : "bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400"
                         }`}
                       >
-                        {addressIcon(addr.type)}
+                        {addressIcon(addr.addressType)}
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">
-                          {addr.label}
+                          {addr.addressType} {addr.isDefault ? "• Default" : ""}
                         </p>
                         <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">
-                          {addr.line}
+                          {formatAddress(addr)}
                         </p>
                       </div>
-                      <span
-                        aria-label="Edit address"
-                        className="flex h-8 w-8 flex-none items-center justify-center rounded-lg text-neutral-400 transition hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-800 dark:hover:text-neutral-200"
-                      >
-                        <FiEdit2 className="h-3.5 w-3.5" />
-                      </span>
                       {selected && (
                         <FiCheck className="ml-1 h-5 w-5 flex-none self-center text-[#96730B] dark:text-[#E3B341]" />
                       )}
@@ -309,7 +291,7 @@ export default function LocationSelectionPage() {
             {/* Add new address */}
             <motion.div initial="hidden" animate="show" custom={4} variants={fadeUp}>
               <Link
-                href="/addresses/new"
+                href="/request/select-address"
                 className="flex w-full items-center gap-3 rounded-xl border border-dashed border-neutral-300 px-4 py-3.5 text-left transition hover:border-[#E3C56A] hover:bg-[#FBF3DE]/40 dark:border-neutral-700 dark:hover:border-[#B8860B]/40 dark:hover:bg-[#B8860B]/5"
               >
                 <span className="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300">
@@ -328,10 +310,14 @@ export default function LocationSelectionPage() {
       <div className="mt-auto pt-6">
         <button
           disabled={!canConfirm || locating}
+          onClick={() => router.back()}
           className="w-full rounded-xl bg-[#B8860B] py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#9C7209] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#E3B341] dark:text-neutral-900 dark:hover:bg-[#d1a437]"
         >
-          Change Location
+          Done
         </button>
+        <p className="mt-2 text-center text-[11px] text-neutral-400">
+          This screen previews your addresses. Booking addresses are chosen in the request flow.
+        </p>
       </div>
     </div>
   );

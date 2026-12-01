@@ -1,4 +1,3 @@
-// components/Admin/Providers/ProviderManagement.tsx
 "use client";
 
 import React, { useMemo, useState } from "react";
@@ -8,220 +7,109 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
-  FiBriefcase,
-  FiCheck,
   FiChevronLeft,
   FiChevronRight,
   FiDownload,
   FiEye,
-  FiFilter,
-  FiPlus,
   FiSearch,
   FiShield,
-  FiStar,
-  FiTool,
-  FiUserCheck,
-  FiUserX,
+  FiLoader,
+  FiUser,
+  FiCheckCircle,
+  FiClock,
+  FiXCircle,
 } from "react-icons/fi";
-import ProviderDetailDrawer, { AdminProviderRecord } from "./ProviderDetailDrawer";
-
-export const INITIAL_ADMIN_PROVIDERS: AdminProviderRecord[] = [
-  {
-    id: "PRV-8941",
-    name: "Rajesh Kumar",
-    phone: "+91 98112 34567",
-    email: "rajesh.kumar.ac@gmail.com",
-    specialty: "AC & Appliance Expert",
-    skills: ["AC Repair", "Gas Refill", "Split AC", "Window AC"],
-    experience: 9,
-    rating: 4.9,
-    reviews: 312,
-    jobs: 840,
-    earningsTotal: 412000,
-    walletBalance: 4850,
-    status: "ONLINE",
-    verification: "VERIFIED",
-    city: "Pune",
-    bankName: "HDFC Bank",
-    accountNumber: "•••• 4912",
-    upiId: "rajesh.kumar@okhdfcbank",
-    joinedAt: "Jan 2024",
-    completionRate: 98.4,
-    onTimeRate: 96.2,
-    acceptanceRate: 94.0,
-  },
-  {
-    id: "PRV-8940",
-    name: "Kiran Thakur",
-    phone: "+91 98765 43210",
-    email: "kiran.thakur.plumb@gmail.com",
-    specialty: "HVAC Certified Technician",
-    skills: ["HVAC", "Duct Cleaning", "Diverter Valve", "Bathroom Fittings"],
-    experience: 7,
-    rating: 4.92,
-    reviews: 198,
-    jobs: 620,
-    earningsTotal: 345000,
-    walletBalance: 2450,
-    status: "BUSY",
-    verification: "VERIFIED",
-    city: "Bengaluru",
-    bankName: "State Bank of India",
-    accountNumber: "•••• 8910",
-    upiId: "kiran.thakur@oksbi",
-    joinedAt: "Apr 2024",
-    completionRate: 99.1,
-    onTimeRate: 97.5,
-    acceptanceRate: 98.0,
-  },
-  {
-    id: "PRV-8939",
-    name: "Sunita Marathe",
-    phone: "+91 97665 12098",
-    email: "sunita.marathe@yahoo.com",
-    specialty: "Home Appliance Specialist",
-    skills: ["Washing Machine", "Refrigerator", "RO Service", "Microwave"],
-    experience: 6,
-    rating: 4.74,
-    reviews: 154,
-    jobs: 410,
-    earningsTotal: 198000,
-    walletBalance: 1200,
-    status: "ONLINE",
-    verification: "VERIFIED",
-    city: "Pune",
-    bankName: "ICICI Bank",
-    accountNumber: "•••• 3321",
-    upiId: "sunita.marathe@okicici",
-    joinedAt: "Aug 2024",
-    completionRate: 95.8,
-    onTimeRate: 93.0,
-    acceptanceRate: 91.2,
-  },
-  {
-    id: "PRV-8938",
-    name: "Amit Pawar",
-    phone: "+91 99234 11876",
-    email: "amit.pawar.electric@gmail.com",
-    specialty: "Multi-Service Technician",
-    skills: ["Electrical", "Plumbing", "MCB Short Fix", "Fan Repair"],
-    experience: 11,
-    rating: 4.8,
-    reviews: 276,
-    jobs: 720,
-    earningsTotal: 388000,
-    walletBalance: 3100,
-    status: "BUSY",
-    verification: "VERIFIED",
-    city: "Mumbai",
-    bankName: "Axis Bank",
-    accountNumber: "•••• 7712",
-    upiId: "amit.pawar@okaxis",
-    joinedAt: "Nov 2023",
-    completionRate: 97.0,
-    onTimeRate: 95.4,
-    acceptanceRate: 92.5,
-  },
-  {
-    id: "PRV-8937",
-    name: "Priya Salvi",
-    phone: "+91 98200 11223",
-    email: "priya.salvi@gmail.com",
-    specialty: "Electrical & AC Repair",
-    skills: ["Electrical Wiring", "AC Installation", "MCB", "Switch Repair"],
-    experience: 4,
-    rating: 4.6,
-    reviews: 89,
-    jobs: 130,
-    earningsTotal: 64500,
-    walletBalance: 850,
-    status: "OFFLINE",
-    verification: "PENDING_KYC",
-    city: "Mumbai",
-    bankName: "Bank of Baroda",
-    accountNumber: "•••• 1948",
-    upiId: "priya.salvi@okbob",
-    joinedAt: "Jan 2026",
-    completionRate: 92.0,
-    onTimeRate: 89.0,
-    acceptanceRate: 88.0,
-  },
-  {
-    id: "PRV-8936",
-    name: "Mahesh Deshmukh",
-    phone: "+91 98224 88123",
-    email: "mahesh.deshmukh@gmail.com",
-    specialty: "Master Plumber & Pipe Specialist",
-    skills: ["Plumbing", "Leakage Fix", "Diverter Valve", "Water Tank Clean"],
-    experience: 9,
-    rating: 4.88,
-    reviews: 42,
-    jobs: 94,
-    earningsTotal: 52000,
-    walletBalance: 1650,
-    status: "ONLINE",
-    verification: "UNDER_REVIEW",
-    city: "Pune",
-    bankName: "Kotak Mahindra",
-    accountNumber: "•••• 6621",
-    upiId: "mahesh.deshmukh@okkotak",
-    joinedAt: "Feb 2026",
-    completionRate: 96.5,
-    onTimeRate: 94.0,
-    acceptanceRate: 95.0,
-  },
-];
+import ProviderDetailDrawer from "./ProviderDetailDrawer";
+ 
+import { ProviderProfileResponse, VerificationStatus } from "@/types/provider";
+import { useAllProviders } from "@/hooks/ProviderHooks";
 
 export default function ProviderManagement() {
-  const [providers, setProviders] = useState<AdminProviderRecord[]>(INITIAL_ADMIN_PROVIDERS);
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [availabilityFilter, setAvailabilityFilter] = useState("ALL");
   const [verificationFilter, setVerificationFilter] = useState("ALL");
-  const [cityFilter, setCityFilter] = useState("ALL");
-  const [selectedProvider, setSelectedProvider] = useState<AdminProviderRecord | null>(null);
+  const [selectedProvider, setSelectedProvider] = useState<ProviderProfileResponse | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 5;
+  const pageSize = 10;
 
-  const handleStatusChange = (id: string, newStatus: AdminProviderRecord["status"]) => {
-    setProviders((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, status: newStatus } : p))
-    );
-    if (selectedProvider && selectedProvider.id === id) {
-      setSelectedProvider({ ...selectedProvider, status: newStatus });
-    }
-  };
-
-  const handleVerifyKyc = (id: string) => {
-    setProviders((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, verification: "VERIFIED" } : p))
-    );
-    if (selectedProvider && selectedProvider.id === id) {
-      setSelectedProvider({ ...selectedProvider, verification: "VERIFIED" });
-    }
-  };
+  // React Query Hook - Fetch all provider profiles from backend
+  const { data: providerList = [], isLoading, isError } = useAllProviders();
 
   const filtered = useMemo(() => {
-    return providers.filter((p) => {
-      const matchStatus = statusFilter === "ALL" || p.status === statusFilter;
-      const matchVerif = verificationFilter === "ALL" || p.verification === verificationFilter;
-      const matchCity = cityFilter === "ALL" || p.city.toLowerCase() === cityFilter.toLowerCase();
+    return providerList.filter((p) => {
+      const matchAvailability =
+        availabilityFilter === "ALL" ||
+        (availabilityFilter === "AVAILABLE" && p.availability) ||
+        (availabilityFilter === "UNAVAILABLE" && !p.availability);
+
+      const matchVerif =
+        verificationFilter === "ALL" ||
+        (p.verificationStatus || "UNVERIFIED") === verificationFilter;
+
+      const fullName = `${p.firstName || ""} ${p.lastName || ""}`.toLowerCase();
       const matchSearch =
         !search.trim() ||
-        p.name.toLowerCase().includes(search.toLowerCase()) ||
-        p.specialty.toLowerCase().includes(search.toLowerCase()) ||
-        p.phone.includes(search) ||
+        fullName.includes(search.toLowerCase()) ||
+        (p.phone && p.phone.includes(search)) ||
+        (p.bio && p.bio.toLowerCase().includes(search.toLowerCase())) ||
         p.id.toLowerCase().includes(search.toLowerCase());
-      return matchStatus && matchVerif && matchCity && matchSearch;
+
+      return matchAvailability && matchVerif && matchSearch;
     });
-  }, [providers, search, statusFilter, verificationFilter, cityFilter]);
+  }, [providerList, search, availabilityFilter, verificationFilter]);
 
   const totalPages = Math.ceil(filtered.length / pageSize) || 1;
+
+  const handleExportCsv = () => {
+    const header = "id,userId,firstName,lastName,phone,verificationStatus,availability,createdAt";
+    const rows = filtered.map((p) =>
+      [p.id, p.userId ?? "", p.firstName ?? "", p.lastName ?? "", p.phone ?? "", p.verificationStatus ?? "", String(!!p.availability), p.createdAt ?? ""]
+        .map((v) => `"${String(v).replaceAll('"', '""')}"`)
+        .join(",")
+    );
+    const blob = new Blob([[header, ...rows].join("\n")], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "providers.csv";
+    link.click();
+    URL.revokeObjectURL(url);
+  };
   const paginated = filtered.slice(
     (currentPage - 1) * pageSize,
     currentPage * pageSize
   );
+
+  const renderVerificationBadge = (status: VerificationStatus) => {
+    switch (status) {
+      case "VERIFIED":
+        return (
+          <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300 gap-1">
+            <FiCheckCircle className="h-3 w-3" /> VERIFIED
+          </Badge>
+        );
+      case "PENDING":
+        return (
+          <Badge className="bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300 gap-1">
+            <FiClock className="h-3 w-3" /> PENDING
+          </Badge>
+        );
+      case "REJECTED":
+        return (
+          <Badge className="bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300 gap-1">
+            <FiXCircle className="h-3 w-3" /> REJECTED
+          </Badge>
+        );
+      default:
+        return (
+          <Badge className="bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-400">
+            UNVERIFIED
+          </Badge>
+        );
+    }
+  };
 
   return (
     <AdminLayout>
@@ -234,22 +122,31 @@ export default function ProviderManagement() {
                 Partner Fleet Registry
               </Badge>
               <span className="text-xs text-slate-500">
-                2,180 Verified Active Technicians
+                {providerList.length} Registered Technicians
               </span>
             </div>
             <h1 className="mt-1 text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
               Provider Fleet Management
             </h1>
             <p className="text-xs text-slate-500 dark:text-neutral-400 sm:text-sm">
-              Audit technician performance, verified trade specialties, live dispatch availability, and payout settings.
+              Audit technician profiles, verification status, live availability, and offered services.
             </p>
           </div>
 
           <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleExportCsv}
+              className="h-9 rounded-xl text-xs font-semibold"
+            >
+              <FiDownload className="mr-1.5 h-3.5 w-3.5" />
+              Export CSV
+            </Button>
             <Link href="/admin/verification">
               <Button size="sm" className="h-9 rounded-xl bg-rose-600 text-xs font-semibold text-white hover:bg-rose-700">
                 <FiShield className="mr-1.5 h-3.5 w-3.5" />
-                KYC Verification Queue (14)
+                KYC Queue
               </Button>
             </Link>
           </div>
@@ -269,25 +166,23 @@ export default function ProviderManagement() {
                     setSearch(e.target.value);
                     setCurrentPage(1);
                   }}
-                  placeholder="Search provider name, specialty, ID..."
+                  placeholder="Search provider name, phone, bio, ID..."
                   className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 text-xs outline-none transition focus:border-indigo-400 dark:border-white/10 dark:bg-neutral-800"
                 />
               </div>
 
-              {/* Status Filter */}
+              {/* Availability Filter */}
               <select
-                value={statusFilter}
+                value={availabilityFilter}
                 onChange={(e) => {
-                  setStatusFilter(e.target.value);
+                  setAvailabilityFilter(e.target.value);
                   setCurrentPage(1);
                 }}
                 className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold outline-none focus:border-indigo-400 dark:border-white/10 dark:bg-neutral-800"
               >
-                <option value="ALL">All Online Statuses</option>
-                <option value="ONLINE">Online & Available</option>
-                <option value="BUSY">Busy on Job</option>
-                <option value="OFFLINE">Offline</option>
-                <option value="SUSPENDED">Suspended</option>
+                <option value="ALL">All Availability Modes</option>
+                <option value="AVAILABLE">Available</option>
+                <option value="UNAVAILABLE">Unavailable</option>
               </select>
 
               {/* Verification Filter */}
@@ -300,24 +195,10 @@ export default function ProviderManagement() {
                 className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold outline-none focus:border-indigo-400 dark:border-white/10 dark:bg-neutral-800"
               >
                 <option value="ALL">All KYC Statuses</option>
-                <option value="VERIFIED">KYC Verified</option>
-                <option value="UNDER_REVIEW">Under Review</option>
-                <option value="PENDING_KYC">Pending Documents</option>
-              </select>
-
-              {/* City Filter */}
-              <select
-                value={cityFilter}
-                onChange={(e) => {
-                  setCityFilter(e.target.value);
-                  setCurrentPage(1);
-                }}
-                className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold outline-none focus:border-indigo-400 dark:border-white/10 dark:bg-neutral-800"
-              >
-                <option value="ALL">All Cities</option>
-                <option value="Pune">Pune</option>
-                <option value="Bengaluru">Bengaluru</option>
-                <option value="Mumbai">Mumbai</option>
+                <option value="VERIFIED">Verified</option>
+                <option value="PENDING">Pending</option>
+                <option value="UNVERIFIED">Unverified</option>
+                <option value="REJECTED">Rejected</option>
               </select>
             </div>
           </div>
@@ -326,142 +207,130 @@ export default function ProviderManagement() {
         {/* Data Table */}
         <Card className="border border-slate-200/80 bg-white/90 p-5 shadow-xs dark:border-white/10 dark:bg-neutral-900/80">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200/80 bg-slate-50 text-[11px] font-bold text-slate-500 uppercase dark:border-white/10 dark:bg-neutral-800/50 dark:text-neutral-400">
-                  <th className="py-3 px-4">Provider</th>
-                  <th className="py-3 px-4">Service Specialty</th>
-                  <th className="py-3 px-4">Rating</th>
-                  <th className="py-3 px-4 text-center">Exp</th>
-                  <th className="py-3 px-4 text-center">Jobs</th>
-                  <th className="py-3 px-4 text-right">Total GMV</th>
-                  <th className="py-3 px-4">Status</th>
-                  <th className="py-3 px-4">KYC</th>
-                  <th className="py-3 px-4 text-center">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-                {paginated.length === 0 ? (
-                  <tr>
-                    <td colSpan={9} className="py-8 text-center text-slate-400">
-                      No technicians match your search.
-                    </td>
+            {isLoading ? (
+              <div className="flex items-center justify-center py-12 text-slate-500">
+                <FiLoader className="mr-2 h-5 w-5 animate-spin" />
+                <span>Loading live provider registry...</span>
+              </div>
+            ) : isError ? (
+              <div className="py-8 text-center text-rose-500 font-semibold text-xs">
+                Failed to load provider records from backend service.
+              </div>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200/80 bg-slate-50 text-[11px] font-bold text-slate-500 uppercase dark:border-white/10 dark:bg-neutral-800/50 dark:text-neutral-400">
+                    <th className="py-3 px-4">Provider</th>
+                    <th className="py-3 px-4">Phone</th>
+                    <th className="py-3 px-4">Bio</th>
+                    <th className="py-3 px-4">Availability</th>
+                    <th className="py-3 px-4">KYC Status</th>
+                    <th className="py-3 px-4">Joined At</th>
+                    <th className="py-3 px-4 text-center">Actions</th>
                   </tr>
-                ) : (
-                  paginated.map((p) => (
-                    <tr
-                      key={p.id}
-                      className="group transition-colors hover:bg-slate-50/70 dark:hover:bg-white/[0.02]"
-                    >
-                      {/* Provider Profile */}
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-2.5">
-                          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white font-bold">
-                            {p.name.charAt(0)}
-                          </div>
-                          <div>
-                            <p className="font-bold text-slate-900 dark:text-white">
-                              {p.name}
-                            </p>
-                            <span className="font-mono text-[10px] text-slate-400">
-                              {p.id} • {p.city}
-                            </span>
-                          </div>
-                        </div>
-                      </td>
-
-                      {/* Service Specialty */}
-                      <td className="py-3 px-4 text-slate-700 dark:text-neutral-200 font-medium">
-                        {p.specialty}
-                      </td>
-
-                      {/* Rating */}
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <span className="font-bold text-slate-900 dark:text-white">⭐ {p.rating}</span>
-                        <span className="text-[10px] text-slate-400 ml-1">({p.reviews})</span>
-                      </td>
-
-                      {/* Exp */}
-                      <td className="py-3 px-4 text-center text-slate-700 dark:text-neutral-300">
-                        {p.experience} yrs
-                      </td>
-
-                      {/* Jobs */}
-                      <td className="py-3 px-4 text-center font-bold text-slate-900 dark:text-white">
-                        {p.jobs}
-                      </td>
-
-                      {/* GMV */}
-                      <td className="py-3 px-4 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                        ₹{p.earningsTotal.toLocaleString()}
-                      </td>
-
-                      {/* Status */}
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <Badge
-                          className={
-                            p.status === "ONLINE"
-                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
-                              : p.status === "BUSY"
-                              ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-300"
-                              : "bg-slate-100 text-slate-700 dark:bg-white/5 dark:text-neutral-400"
-                          }
-                        >
-                          ● {p.status}
-                        </Badge>
-                      </td>
-
-                      {/* Verification */}
-                      <td className="py-3 px-4 whitespace-nowrap">
-                        <Badge
-                          className={
-                            p.verification === "VERIFIED"
-                              ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
-                              : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
-                          }
-                        >
-                          {p.verification}
-                        </Badge>
-                      </td>
-
-                      {/* Actions */}
-                      <td className="py-3 px-4 text-center whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-1.5">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              setSelectedProvider(p);
-                              setIsDrawerOpen(true);
-                            }}
-                            className="h-7 px-2.5 text-xs font-semibold"
-                          >
-                            <FiEye className="mr-1 h-3 w-3" />
-                            Manage
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => handleStatusChange(p.id, p.status === "SUSPENDED" ? "ONLINE" : "SUSPENDED")}
-                            className={`h-7 px-2 text-xs ${
-                              p.status === "SUSPENDED" ? "text-emerald-600" : "text-rose-600"
-                            }`}
-                          >
-                            {p.status === "SUSPENDED" ? "Activate" : "Suspend"}
-                          </Button>
-                        </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                  {paginated.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-slate-400">
+                        No provider records match your criteria.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+                  ) : (
+                    paginated.map((p) => (
+                      <tr
+                        key={p.id}
+                        className="group transition-colors hover:bg-slate-50/70 dark:hover:bg-white/[0.02]"
+                      >
+                        {/* Profile Image & Name */}
+                        <td className="py-3 px-4">
+                          <div className="flex items-center gap-2.5">
+                            {p.profileImageUrl ? (
+                              <img
+                                src={p.profileImageUrl}
+                                alt={`${p.firstName} ${p.lastName}`}
+                                className="h-8 w-8 rounded-xl object-cover"
+                              />
+                            ) : (
+                              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white font-bold">
+                                {p.firstName ? p.firstName.charAt(0) : <FiUser />}
+                              </div>
+                            )}
+                            <div>
+                              <p className="font-bold text-slate-900 dark:text-white">
+                                {p.firstName} {p.lastName}
+                              </p>
+                              <span className="font-mono text-[10px] text-slate-400 block truncate max-w-[150px]">
+                                ID: {p.id}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Phone */}
+                        <td className="py-3 px-4 font-mono text-slate-700 dark:text-neutral-300">
+                          {p.phone || "—"}
+                        </td>
+
+                        {/* Bio */}
+                        <td className="py-3 px-4 text-slate-600 dark:text-neutral-300">
+                          <span className="truncate max-w-[180px] block">
+                            {p.bio || "No bio provided."}
+                          </span>
+                        </td>
+
+                        {/* Availability */}
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          <Badge
+                            className={
+                              p.availability
+                                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300"
+                                : "bg-slate-100 text-slate-700 dark:bg-white/5 dark:text-neutral-400"
+                            }
+                          >
+                            ● {p.availability ? "AVAILABLE" : "UNAVAILABLE"}
+                          </Badge>
+                        </td>
+
+                        {/* Verification Status */}
+                        <td className="py-3 px-4 whitespace-nowrap">
+                          {renderVerificationBadge(p.verificationStatus)}
+                        </td>
+
+                        {/* Created At */}
+                        <td className="py-3 px-4 text-slate-500 text-[11px] whitespace-nowrap">
+                          {p.createdAt ? new Date(p.createdAt).toLocaleDateString() : "—"}
+                        </td>
+
+                        {/* Actions */}
+                        <td className="py-3 px-4 text-center whitespace-nowrap">
+                          <div className="flex items-center justify-center gap-1.5">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => {
+                                setSelectedProvider(p);
+                                setIsDrawerOpen(true);
+                              }}
+                              className="h-7 px-2.5 text-xs font-semibold"
+                            >
+                              <FiEye className="mr-1 h-3 w-3" />
+                              Manage
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            )}
           </div>
 
           {/* Pagination */}
           <div className="flex items-center justify-between border-t border-slate-100 pt-4 mt-2 dark:border-white/5 text-xs text-slate-500">
             <span>
-              Showing {(currentPage - 1) * pageSize + 1} to{" "}
+              Showing {filtered.length > 0 ? (currentPage - 1) * pageSize + 1 : 0} to{" "}
               {Math.min(currentPage * pageSize, filtered.length)} of {filtered.length} providers
             </span>
 
@@ -494,12 +363,11 @@ export default function ProviderManagement() {
         </Card>
       </div>
 
+      {/* <ProviderDetailDrawer */}
       <ProviderDetailDrawer
         provider={selectedProvider}
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
-        onStatusChange={handleStatusChange}
-        onVerifyKyc={handleVerifyKyc}
       />
     </AdminLayout>
   );

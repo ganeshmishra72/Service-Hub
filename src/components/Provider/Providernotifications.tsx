@@ -3,6 +3,8 @@
 
 import { useMemo, useState } from "react";
 import { AnimatePresence, motion, type Variants } from "motion/react";
+import axios from "axios";
+import toast from "react-hot-toast";
 import {
   FiBell,
   FiCalendar,
@@ -20,6 +22,18 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import ProviderLayout from "./Layout";
+import { EmptyNoNotificationsState, ErrorState, SkeletonList } from "./Common/StateViews";
+import {
+  useDeleteNotification,
+  useMarkAllNotificationsAsRead,
+  useMarkNotificationAsRead,
+  useMyNotifications,
+  useUnreadCount,
+} from "@/hooks/NotificationHooks";
+import type {
+  NotificationResponse,
+  NotificationType as BackendNotificationType,
+} from "@/types/notification";
 
 type NotificationType =
   | "request"
@@ -81,64 +95,54 @@ const TYPE_STYLES: Record<NotificationType, TypeStyle> = {
 
 const FILTERS: NotificationFilter[] = ["All", "Unread"];
 
-const INITIAL_NOTIFICATIONS: NotificationItem[] = [
-  {
-    id: "n-1",
-    type: "request",
-    title: "New Service Request",
-    message: "Plumbing request 1.4 km away.",
-    time: "2 min ago",
-    read: false,
-  },
-  {
-    id: "n-2",
-    type: "booking",
-    title: "Booking Accepted",
-    message: "Your booking #BK1024 was confirmed.",
-    time: "25 min ago",
-    read: false,
-  },
-  {
-    id: "n-3",
-    type: "message",
-    title: "Message from Amit",
-    message: "Can you bring a spare washer for the tap?",
-    time: "1 hour ago",
-    read: false,
-  },
-  {
-    id: "n-4",
-    type: "payment",
-    title: "Payment Received",
-    message: "₹650 received for booking #BK1018.",
-    time: "3 hours ago",
-    read: false,
-  },
-  {
-    id: "n-5",
-    type: "booking",
-    title: "Booking Rescheduled",
-    message: "Booking #BK1021 was moved to 5:30 PM tomorrow.",
-    time: "5 hours ago",
-    read: true,
-  },
-  {
-    id: "n-6",
-    type: "verification",
-    title: "Verification Approved",
-    message: "Your ID verification is complete. You are now a verified provider.",
-    time: "Yesterday",
-    read: true,
-  },
-  {
-    id: "n-7",
-    type: "system",
-    title: "Scheduled Maintenance",
-    message: "The app will be briefly unavailable tonight at 2:00 AM.",
-    time: "Yesterday",
-    read: true,
-  },
-];
+/* -------------------------------------------------------------------------- */
+/* Real-backend adapter                                                        */
+/* -------------------------------------------------------------------------- */
+
+function toLocalType(type: BackendNotificationType): NotificationType {
+  switch (type) {
+    case "PAYMENT_SUCCESS":
+    case "PAYMENT_FAILED":
+      return "payment";
+    case "SYSTEM_ALERT":
+    case "REVIEW_REMINDER":
+      return "system";
+    default:
+      return "booking";
+  }
+}
+
+function timeAgo(iso: string): string {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  const mins = Math.max(0, Math.floor(diffMs / 60000));
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours} hr ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days} days ago`;
+  return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
+function toItem(n: NotificationResponse): NotificationItem {
+  return {
+    id: n.id,
+    type: toLocalType(n.type),
+    title: n.title,
+    message: n.message,
+    time: timeAgo(n.createdAt),
+    read: n.isRead,
+  };
+}
+
+function backendErrorMessage(error: unknown, fallback: string): string {
+  if (axios.isAxiosError(error)) {
+    return (
+      (error.response?.data as { message?: string } | undefined)?.message || fallback
+    );
+  }
+  return fallback;
+}
 
 const containerVariants: Variants = {
   hidden: { opacity: 0 },
@@ -151,36 +155,56 @@ const itemVariants: Variants = {
 };
 
 export default function ProviderNotifications() {
-  const [items, setItems] = useState<NotificationItem[]>(INITIAL_NOTIFICATIONS);
   const [filter, setFilter] = useState<NotificationFilter>("All");
   const [confirmClear, setConfirmClear] = useState<boolean>(false);
 
-  const unreadCount = useMemo(
-    () => items.filter((item) => !item.read).length,
-    [items],
+  const listQuery = useMyNotifications({
+    page: 0,
+    size: 50,
+    unreadOnly: filter === "Unread",
+  });
+  const unreadQuery = useUnreadCount();
+  const markReadMutation = useMarkNotificationAsRead();
+  const markAllMutation = useMarkAllNotificationsAsRead();
+  const deleteMutation = useDeleteNotification();
+
+  const items = useMemo<NotificationItem[]>(
+    () => (listQuery.data?.content ?? []).map(toItem),
+    [listQuery.data]
   );
 
-  const visibleItems = useMemo(
-    () => (filter === "Unread" ? items.filter((item) => !item.read) : items),
-    [items, filter],
-  );
+  const unreadCount = unreadQuery.data?.unreadCount ?? items.filter((i) => !i.read).length;
+  const totalCount = listQuery.data?.totalElements ?? items.length;
+
+  const visibleItems = items;
 
   const markRead = (id: string): void => {
-    // TODO: sync read status with backend
-    setItems((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, read: true } : item)),
-    );
+    markReadMutation.mutate(id, {
+      onError: (error) => toast.error(backendErrorMessage(error, "Could not mark as read")),
+    });
   };
 
   const markAllRead = (): void => {
-    // TODO: sync read status with backend
-    setItems((prev) => prev.map((item) => ({ ...item, read: true })));
+    markAllMutation.mutate(undefined, {
+      onSuccess: () => toast.success("All notifications marked as read"),
+      onError: (error) => toast.error(backendErrorMessage(error, "Could not mark all as read")),
+    });
   };
 
   const clearAll = (): void => {
-    // TODO: clear notifications on backend
-    setItems([]);
-    setConfirmClear(false);
+    // The backend has no bulk-delete endpoint, so each loaded notification
+    // is deleted individually.
+    const ids = items.map((item) => item.id);
+    if (ids.length === 0) {
+      setConfirmClear(false);
+      return;
+    }
+    Promise.allSettled(ids.map((id) => deleteMutation.mutateAsync(id))).then((results) => {
+      const failed = results.filter((r) => r.status === "rejected").length;
+      if (failed === 0) toast.success("Notifications cleared");
+      else toast.error(`${failed} notification(s) could not be cleared`);
+      setConfirmClear(false);
+    });
   };
 
   return (
@@ -263,7 +287,7 @@ export default function ProviderNotifications() {
                   type="button"
                   variant="outline"
                   onClick={() => setConfirmClear(true)}
-                  disabled={items.length === 0}
+                  disabled={visibleItems.length === 0}
                   className="h-11 gap-2 rounded-xl border-slate-200 px-4 text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:border-white/10 dark:text-rose-300 dark:hover:bg-rose-500/10"
                 >
                   <FiTrash2 className="h-4 w-4" />
@@ -306,7 +330,7 @@ export default function ProviderNotifications() {
               )}
               <span className="relative">{item}</span>
               <span className="relative rounded-full bg-slate-100 px-1.5 text-[11px] text-slate-500 dark:bg-white/10 dark:text-neutral-400">
-                {item === "All" ? items.length : unreadCount}
+                {item === "All" ? totalCount : unreadCount}
               </span>
             </button>
           );
@@ -314,6 +338,18 @@ export default function ProviderNotifications() {
       </motion.div>
 
       <motion.section variants={itemVariants} aria-label="Notification list">
+        {listQuery.isLoading ? (
+          <SkeletonList count={4} />
+        ) : listQuery.isError ? (
+          <ErrorState
+            title="Could not load notifications"
+            description="The notification service is unreachable. Check that the backend is running and try again."
+            errorCode="ERR_NOTIFICATIONS_UNAVAILABLE"
+            onRetry={() => listQuery.refetch()}
+          />
+        ) : visibleItems.length === 0 ? (
+          <EmptyNoNotificationsState />
+        ) : (
         <Card className="gap-0 overflow-hidden rounded-3xl border-slate-200/70 bg-white/80 p-0 shadow-xl shadow-slate-200/50 backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/70 dark:shadow-black/20">
           <ul className="divide-y divide-slate-200/70 dark:divide-white/10">
             <AnimatePresence initial={false}>
@@ -386,33 +422,8 @@ export default function ProviderNotifications() {
               })}
             </AnimatePresence>
           </ul>
-
-          {visibleItems.length === 0 && (
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="flex flex-col items-center gap-3 px-6 py-16 text-center"
-            >
-              <span className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-500 dark:bg-white/5 dark:text-neutral-400">
-                {items.length === 0 ? (
-                  <FiInbox className="h-6 w-6" />
-                ) : (
-                  <FiBell className="h-6 w-6" />
-                )}
-              </span>
-              <p className="text-base font-semibold">
-                {items.length === 0
-                  ? "No notifications"
-                  : "You are all caught up"}
-              </p>
-              <p className="max-w-xs text-sm text-slate-500 dark:text-neutral-400">
-                {items.length === 0
-                  ? "New updates will show up here."
-                  : "There are no unread notifications."}
-              </p>
-            </motion.div>
-          )}
         </Card>
+        )}
       </motion.section>
     </motion.div>
     </ProviderLayout>

@@ -3,6 +3,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/User/Theme-provider";
 import Providers from "@/providers";
 import { Toaster } from "react-hot-toast";
+import { AIServiceAssistant } from "@/components/Common/AIServiceAssistant";
 
 
 export const metadata: Metadata = {
@@ -29,6 +30,7 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           {children}
+          <AIServiceAssistant />
         </ThemeProvider>
         </Providers>
       </body>

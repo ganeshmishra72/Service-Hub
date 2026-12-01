@@ -1,9 +1,11 @@
 // components/Provider/Settings/ProviderSettings.tsx
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useTheme } from "next-themes";
+import toast from "react-hot-toast";
+import { useMyProviderProfile, useUpdateProviderProfile, useUpdateAvailability } from "@/hooks/ProviderHooks";
 import {
   FiAlertCircle,
   FiBell,
@@ -189,8 +191,58 @@ export default function ProviderSettings() {
   // 7. Language State
   const [selectedLanguage, setSelectedLanguage] = useState("en");
 
-  const handleTriggerSave = (sectionName: string) => {
-    setSaveSuccessMsg(`${sectionName} updated successfully!`);
+  // Backend Profile & Availability Synchronization
+  const profileQuery = useMyProviderProfile();
+  const updateProfileMutation = useUpdateProviderProfile();
+  const updateAvailabilityMutation = useUpdateAvailability();
+
+  useEffect(() => {
+    if (profileQuery.data) {
+      const p = profileQuery.data;
+      setAccountForm((prev) => ({
+        ...prev,
+        name: `${p.firstName || ""} ${p.lastName || ""}`.trim() || prev.name,
+        phone: p.phone || prev.phone,
+        primarySkill: p.bio || prev.primarySkill,
+        aadhaarVerified: p.verificationStatus === "VERIFIED",
+      }));
+      setAvailability((prev) => ({
+        ...prev,
+        vacationMode: !p.availability,
+      }));
+    }
+  }, [profileQuery.data]);
+
+  const handleTriggerSave = async (sectionName: string) => {
+    if (sectionName === "Account" || sectionName === "All settings") {
+      const parts = accountForm.name.trim().split(" ");
+      const firstName = parts[0] || "Provider";
+      const lastName = parts.slice(1).join(" ") || "";
+      try {
+        await updateProfileMutation.mutateAsync({
+          firstName,
+          lastName,
+          phone: accountForm.phone,
+          bio: accountForm.primarySkill,
+        });
+        toast.success("Account profile saved to backend!");
+      } catch (err: any) {
+        toast.error("Failed to persist profile: " + (err?.response?.data?.message || err.message));
+      }
+    }
+
+    if (sectionName.toLowerCase().includes("availab") || sectionName === "All settings") {
+      try {
+        await updateAvailabilityMutation.mutateAsync({
+          availability: !availability.vacationMode,
+        });
+        toast.success("Availability status synced with backend!");
+      } catch (err: any) {
+        toast.error("Failed to persist availability: " + (err?.response?.data?.message || err.message));
+      }
+    }
+
+    setSaveSuccessMsg(`${sectionName} preferences successfully saved.`);
     setHasUnsavedChanges(false);
     setTimeout(() => {
       setSaveSuccessMsg(null);
@@ -254,6 +306,13 @@ export default function ProviderSettings() {
   return (
     <ProviderLayout>
       <StateDemoSwitcher currentMode={demoMode} onChange={setDemoMode} />
+
+      <div className="rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 text-xs text-indigo-900 dark:border-indigo-500/20 dark:bg-indigo-950/20 dark:text-indigo-200">
+        <p className="font-bold">Provider Profile & Availability Settings</p>
+        <p className="mt-1">
+          Profile details, marketplace skills, and on-demand availability are directly synced with user-service and the matching engine.
+        </p>
+      </div>
 
       {/* Save Toast Notification */}
       <AnimatePresence>

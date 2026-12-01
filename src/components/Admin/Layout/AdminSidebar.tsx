@@ -14,6 +14,7 @@ import {
   FiChevronDown,
   FiChevronLeft,
   FiChevronRight,
+  FiCpu,
   FiDollarSign,
   FiFileText,
   FiGlobe,
@@ -67,7 +68,7 @@ export const ADMIN_NAV_SECTIONS: NavSectionDef[] = [
     items: [
       { label: "Customers", href: "/admin/customers", icon: FiUsers },
       { label: "Providers", href: "/admin/providers", icon: FiBriefcase },
-      { label: "Provider Verification", href: "/admin/verification", icon: FiShield, badge: "14 KYC", badgeColor: "bg-rose-500" },
+      { label: "Provider Verification", href: "/admin/verification", icon: FiShield },
       { label: "Services", href: "/admin/services", icon: FiTool },
       { label: "Categories", href: "/admin/categories", icon: FiGrid },
       { label: "Pricing & Commissions", href: "/admin/pricing", icon: FiPercent },
@@ -77,11 +78,10 @@ export const ADMIN_NAV_SECTIONS: NavSectionDef[] = [
   {
     title: "OPERATIONS",
     items: [
-      { label: "Live Bookings", href: "/admin/live-bookings", icon: FiActivity, badge: "48 Live", badgeColor: "bg-emerald-500" },
+      { label: "Live Bookings", href: "/admin/live-bookings", icon: FiActivity },
       { label: "Booking Management", href: "/admin/bookings", icon: FiCalendar },
       { label: "Cancellations", href: "/admin/cancellations", icon: FiFileText },
-      { label: "Complaints & Support", href: "/admin/complaints", icon: FiMessageSquare, badge: "6 Open", badgeColor: "bg-amber-500" },
-      { label: "Disputes & Mediation", href: "/admin/disputes", icon: FiAlertTriangle },
+      { label: "Complaints & Moderation", href: "/admin/complaints", icon: FiMessageSquare },
       { label: "Refunds", href: "/admin/refunds", icon: FiRefreshCw },
     ],
   },
@@ -89,17 +89,14 @@ export const ADMIN_NAV_SECTIONS: NavSectionDef[] = [
     title: "ANALYTICS",
     items: [
       { label: "Revenue & GMV", href: "/admin/revenue", icon: FiDollarSign },
-      { label: "Booking Analytics", href: "/admin/analytics/bookings", icon: FiBarChart2 },
-      { label: "Provider Performance", href: "/admin/analytics/providers", icon: FiTrendingUp },
-      { label: "Customer Cohorts", href: "/admin/analytics/customers", icon: FiPieChart },
     ],
   },
   {
     title: "SETTINGS",
     items: [
       { label: "System Settings", href: "/admin/settings", icon: FiSettings },
-      { label: "Admin Roles & ACL", href: "/admin/roles", icon: FiLock },
       { label: "Audit Logs", href: "/admin/audit-logs", icon: FiList },
+      { label: "System Health", href: "/admin/system-health", icon: FiCpu },
     ],
   },
 ];

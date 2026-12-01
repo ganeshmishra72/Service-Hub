@@ -1,7 +1,7 @@
 // components/Provider/Business/ProviderBusiness.tsx
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   FiAward,
@@ -37,6 +37,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import ProviderLayout from "../Layout";
 import toast from "react-hot-toast";
+import { useUpdateProviderProfile } from "@/hooks/ProviderHooks";
+import { useAddProviderHoliday, useAddProviderPricing, useAddProviderSkill, useProviderHolidays, useProviderPricing, useProviderSkills, useRemoveProviderHoliday, useRemoveProviderPricing, useRemoveProviderSkill, useProviderCoverage, useCreateCoverage, useUpdateCoverage } from "@/hooks/BusinessHooks";
 
 export interface SkillItem {
   id: string;
@@ -233,7 +235,23 @@ export default function ProviderBusiness() {
   const [profileForm, setProfileForm] = useState(profile);
 
   // Skills State
-  const [skills, setSkills] = useState<SkillItem[]>(INITIAL_SKILLS);
+  
+  // Remote state
+  const skillsQuery = useProviderSkills();
+  const pricingQuery = useProviderPricing();
+  const holidaysQuery = useProviderHolidays();
+  
+  const addSkillMutation = useAddProviderSkill();
+  const removeSkillMutation = useRemoveProviderSkill();
+  const addPricingMutation = useAddProviderPricing();
+  const removePricingMutation = useRemoveProviderPricing();
+  const addHolidayMutation = useAddProviderHoliday();
+  const removeHolidayMutation = useRemoveProviderHoliday();
+
+  const skills = (skillsQuery.data as unknown as SkillItem[]) || [];
+  const pricingList = (pricingQuery.data as unknown as PricingItem[]) || [];
+  const holidays = (holidaysQuery.data as unknown as HolidaySchedule[]) || [];
+
   const [skillModal, setSkillModal] = useState<null | {
     mode: "add" | "edit";
     data: SkillItem;
@@ -247,7 +265,7 @@ export default function ProviderBusiness() {
   ]);
 
   // Pricing State
-  const [pricingList, setPricingList] = useState<PricingItem[]>(INITIAL_PRICING);
+  
   const [pricingModal, setPricingModal] = useState<null | {
     mode: "add" | "edit";
     data: PricingItem;
@@ -263,7 +281,7 @@ export default function ProviderBusiness() {
     breakEnd: "14:00",
     customScheduleNote: "Flexible emergency callout allowed upon prior telephone confirmation.",
   });
-  const [holidays, setHolidays] = useState<HolidaySchedule[]>(INITIAL_HOLIDAYS);
+  
   const [newHolidayModal, setNewHolidayModal] = useState(false);
   const [holidayForm, setHolidayForm] = useState({
     name: "",
@@ -272,61 +290,91 @@ export default function ProviderBusiness() {
   });
 
   // Radius State
+  const { data: coverageList } = useProviderCoverage();
+  const createCoverageMutation = useCreateCoverage();
+  const updateCoverageMutation = useUpdateCoverage();
   const [travelRadiusKm, setTravelRadiusKm] = useState<number>(20);
 
+  // Sync radius from backend when loaded
+  useEffect(() => {
+    if (coverageList && coverageList.length > 0 && coverageList[0].radiusKm) {
+      setTravelRadiusKm(Math.round(coverageList[0].radiusKm));
+    }
+  }, [coverageList]);
+
+  const handleSaveRadius = () => {
+    if (coverageList && coverageList.length > 0) {
+      updateCoverageMutation.mutate(
+        { id: coverageList[0].id, data: { radiusKm: travelRadiusKm } },
+        {
+          onSuccess: () => toast.success("Service radius updated successfully!"),
+          onError: () => toast.error("Failed to update service radius"),
+        }
+      );
+    } else {
+      createCoverageMutation.mutate(
+        { serviceId: "00000000-0000-0000-0000-000000000000", radiusKm: travelRadiusKm },
+        {
+          onSuccess: () => toast.success("Service radius saved successfully!"),
+          onError: () => toast.error("Failed to save service radius"),
+        }
+      );
+    }
+  };
+
   // Handlers
+  const updateProfileMutation = useUpdateProviderProfile();
   const handleSaveProfile = () => {
-    setProfile(profileForm);
-    setEditProfileModal(false);
-    toast.success("Business profile updated successfully!");
+    updateProfileMutation.mutate({
+      firstName: profileForm.name.split(' ')[0] || 'Unknown',
+      lastName: profileForm.name.split(' ').slice(1).join(' ') || 'Unknown',
+      phone: profileForm.phone.replace(/\s+/g, ''),
+      bio: profileForm.bio,
+      profileImageUrl: profileForm.avatar,
+    }, {
+      onSuccess: () => {
+        setProfile(profileForm);
+        setEditProfileModal(false);
+        toast.success('Business profile saved successfully!');
+      },
+      onError: () => {
+        toast.error('Failed to save profile.');
+      }
+    });
   };
 
   const handleToggleCategory = (catId: string) => {
     setSelectedCategories((prev) =>
       prev.includes(catId) ? prev.filter((id) => id !== catId) : [...prev, catId]
     );
-    toast.success("Category preference saved");
+    toast("Category preference kept locally only — no backend endpoint persists it.", { icon: "⚠️" });
   };
 
   const handleSaveSkill = () => {
     if (!skillModal) return;
     if (skillModal.mode === "add") {
-      setSkills((prev) => [...prev, { ...skillModal.data, id: `s-${Date.now()}` }]);
-      toast.success("Skill added successfully!");
+      addSkillMutation.mutate(skillModal.data as any, { onSuccess: () => setSkillModal(null) });
     } else {
-      setSkills((prev) =>
-        prev.map((s) => (s.id === skillModal.data.id ? skillModal.data : s))
-      );
-      toast.success("Skill updated successfully!");
+      // Edit not supported by backend yet, treat as add for now
+      addSkillMutation.mutate(skillModal.data as any, { onSuccess: () => setSkillModal(null) });
     }
-    setSkillModal(null);
   };
 
   const handleRemoveSkill = (id: string) => {
-    setSkills((prev) => prev.filter((s) => s.id !== id));
-    toast.success("Skill removed");
+    removeSkillMutation.mutate(id);
   };
 
   const handleSavePricing = () => {
     if (!pricingModal) return;
     if (pricingModal.mode === "add") {
-      setPricingList((prev) => [
-        ...prev,
-        { ...pricingModal.data, id: `p-${Date.now()}` },
-      ]);
-      toast.success("Price card created!");
+      addPricingMutation.mutate(pricingModal.data as any, { onSuccess: () => setPricingModal(null) });
     } else {
-      setPricingList((prev) =>
-        prev.map((p) => (p.id === pricingModal.data.id ? pricingModal.data : p))
-      );
-      toast.success("Price updated!");
+      addPricingMutation.mutate(pricingModal.data as any, { onSuccess: () => setPricingModal(null) });
     }
-    setPricingModal(null);
   };
 
   const handleRemovePricing = (id: string) => {
-    setPricingList((prev) => prev.filter((p) => p.id !== id));
-    toast.success("Service rate deleted");
+    removePricingMutation.mutate(id);
   };
 
   const handleToggleDay = (dayIndex: number) => {
@@ -354,23 +402,14 @@ export default function ProviderBusiness() {
       toast.error("Please enter holiday name and date");
       return;
     }
-    setHolidays((prev) => [
-      ...prev,
-      {
-        id: `h-${Date.now()}`,
-        name: holidayForm.name,
-        date: holidayForm.date,
-        type: holidayForm.type,
-      },
-    ]);
-    setNewHolidayModal(false);
-    setHolidayForm({ name: "", date: "", type: "Personal Off" });
-    toast.success("Blocked date / holiday added!");
+    addHolidayMutation.mutate(holidayForm as any, { onSuccess: () => {
+      setNewHolidayModal(false);
+      setHolidayForm({ name: "", date: "", type: "Personal Off" });
+    }});
   };
 
   const handleRemoveHoliday = (id: string) => {
-    setHolidays((prev) => prev.filter((h) => h.id !== id));
-    toast.success("Blocked date removed");
+    removeHolidayMutation.mutate(id);
   };
 
   // Nav tabs
@@ -387,6 +426,14 @@ export default function ProviderBusiness() {
   return (
     <ProviderLayout>
       <div className="flex flex-col gap-6">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
+          <p className="font-bold">Local demo data — not saved to the backend</p>
+          <p className="mt-1">
+            This screen manages business details locally in the browser. No backend endpoint
+            persists them yet, so changes are lost on reload. Use the Availability screen for the
+            live online/offline toggle.
+          </p>
+        </div>
         {/* Header */}
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
           <div>
@@ -846,7 +893,7 @@ export default function ProviderBusiness() {
                     setWeeklyAvailability((prev) =>
                       prev.map((d) => ({ ...d, available: true }))
                     );
-                    toast.success("All 7 days marked available!");
+                    toast("Availability change is local only — use the Availability screen for the live toggle.", { icon: "⚠️" });
                   }}
                   variant="outline"
                   size="xs"
@@ -864,7 +911,7 @@ export default function ProviderBusiness() {
                           : d
                       )
                     );
-                    toast.success("Applied Monday hours to Mon-Fri weekdays!");
+                    toast("Hours change is local only — no backend endpoint persists it.", { icon: "⚠️" });
                   }}
                   variant="outline"
                   size="xs"
@@ -1026,7 +1073,7 @@ export default function ProviderBusiness() {
                 </div>
 
                 <Button
-                  onClick={() => toast.success("Working hours saved!")}
+                  onClick={() => toast("Working hours are local only — no backend endpoint persists them.", { icon: "⚠️" })}
                   className="w-full rounded-xl bg-indigo-600 text-white"
                 >
                   <FiSave className="mr-2 h-4 w-4" />
@@ -1154,7 +1201,8 @@ export default function ProviderBusiness() {
                 </div>
 
                 <Button
-                  onClick={() => toast.success(`Service radius set to ${travelRadiusKm} km!`)}
+                  onClick={handleSaveRadius}
+                  disabled={createCoverageMutation.isPending || updateCoverageMutation.isPending}
                   className="w-full rounded-xl bg-indigo-600 text-white"
                 >
                   <FiSave className="mr-2 h-4 w-4" />

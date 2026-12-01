@@ -1,29 +1,92 @@
 "use client";
-import { useMemo, useState, cloneElement, isValidElement } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import { FiSearch, FiX } from "react-icons/fi";
 import { FlowHeader } from "./FlowHeader";
 import { ServiceCard } from "@/components/User/shared/ServiceCard";
-import { CATEGORIES, SERVICES } from "@/lib/services-data";
+import { useCategories } from "@/hooks/CategoryHook";
+import { useServices } from "@/hooks/ServiceHook";
+ 
+
+ 
+const toArray = <T,>(res: unknown): T[] => {
+  if (Array.isArray(res)) return res as T[];
+  const data = (res as { data?: unknown })?.data;
+  return Array.isArray(data) ? (data as T[]) : [];
+};
+
+type UiCategory = { id: string; name: string; iconUrl?: string };
+
+type UiService = {
+  id: string;
+  name: string;
+  categoryId: string;
+  priceFrom: number;
+  popular: boolean;
+  imageUrl?: string;
+  // keep the raw backend object in case ServiceCard needs other fields
+  raw: any;
+};
+
+const mapCategory = (c: any): UiCategory => ({
+  id: String(c.id ?? c._id),
+  name: c.name,
+  iconUrl: c.icon ?? c.iconUrl ?? c.imageUrl,
+});
+
+const mapService = (s: any): UiService => ({
+  id: String(s.id ?? s._id),
+  name: s.name,
+  categoryId: String(s.categoryId ?? s.category?.id ?? s.category?._id ?? ""),
+  priceFrom: Number(s.priceFrom ?? s.basePrice ?? s.price ?? 0),
+  popular: Boolean(s.popular ?? s.isPopular),
+  imageUrl: s.image ?? s.imageUrl ?? s.icon,
+  raw: s,
+});
+
+/* ---------- component ---------- */
 
 export function SelectService() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [query, setQuery] = useState("");
-  const [activeCategory, setActiveCategory] = useState<string>("all");
+  const [activeCategory, setActiveCategory] = useState<string>(
+    searchParams.get("category") || "all"
+  );
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  const categoriesQuery = useCategories();
+  const servicesQuery = useServices();  
+  const categories = useMemo(
+    () => toArray<any>(categoriesQuery.data).map(mapCategory),
+    [categoriesQuery.data]
+  );
+  const services = useMemo(
+    () => toArray<any>(servicesQuery.data).map(mapService),
+    [servicesQuery.data]
+  );
+
+  const isLoading = categoriesQuery.isLoading || servicesQuery.isLoading;
+  const isError = categoriesQuery.isError || servicesQuery.isError;
+
   const filtered = useMemo(() => {
-    return SERVICES.filter((s) => {
+    const q = query.trim().toLowerCase();
+    return services.filter((s) => {
       const matchesCategory = activeCategory === "all" || s.categoryId === activeCategory;
-      const matchesQuery = s.name.toLowerCase().includes(query.trim().toLowerCase());
+      const matchesQuery = s.name.toLowerCase().includes(q);
       return matchesCategory && matchesQuery;
     });
-  }, [query, activeCategory]);
+  }, [services, query, activeCategory]);
 
-  const popular = useMemo(() => SERVICES.filter((s) => s.popular), []);
-  const selectedService = SERVICES.find((s) => s.id === selectedId);
-  const activeLabel = CATEGORIES.find((c) => c.id === activeCategory)?.name ?? "All services";
+  const popular = useMemo(() => services.filter((s) => s.popular), [services]);
+  const selectedService = services.find((s) => s.id === selectedId);
+  const activeLabel = categories.find((c) => c.id === activeCategory)?.name ?? "All services";
+
+  const refetch = () => {
+    categoriesQuery.refetch();
+    servicesQuery.refetch();
+  };
 
   return (
     <div className="min-h-screen bg-white pb-28 dark:bg-neutral-950">
@@ -54,59 +117,97 @@ export function SelectService() {
           </AnimatePresence>
         </div>
 
+        {/* Category chips */}
         <div className="-mx-4 mb-7 flex gap-2 overflow-x-auto px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-0">
           <CategoryChip label="All" active={activeCategory === "all"} onClick={() => setActiveCategory("all")} />
-          {CATEGORIES.map((cat) => (
-            <CategoryChip
-              key={cat.id}
-              label={cat.name}
-              icon={cat.icon}
-              active={activeCategory === cat.id}
-              onClick={() => setActiveCategory(cat.id)}
-            />
-          ))}
+          {categoriesQuery.isLoading
+            ? Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="h-9 w-24 shrink-0 animate-pulse rounded-full bg-neutral-100 dark:bg-neutral-800" />
+              ))
+            : categories.map((cat) => (
+                <CategoryChip
+                  key={cat.id}
+                  label={cat.name}
+                  iconUrl={cat.iconUrl}
+                  active={activeCategory === cat.id}
+                  onClick={() => setActiveCategory(cat.id)}
+                />
+              ))}
         </div>
 
-        {activeCategory === "all" && !query && (
-          <div className="mb-8">
-            <h2 className="mb-3 text-sm font-semibold text-neutral-500 dark:text-neutral-400">Popular right now</h2>
-            <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-0">
-              {popular.map((s, i) => (
-                <ServiceCard key={s.id} service={s} index={i} variant="full" selected={selectedId === s.id} onSelect={() => setSelectedId(s.id)} />
-              ))}
-            </div>
+        {isError ? (
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-neutral-200 py-16 text-center dark:border-neutral-800">
+            <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">Couldn’t load services</p>
+            <button
+              onClick={refetch}
+              className="rounded-xl bg-[#E3C56A] px-5 py-2 text-sm font-semibold text-neutral-900"
+            >
+              Try again
+            </button>
           </div>
-        )}
-
-        <h2 className="mb-3 text-sm font-semibold text-neutral-500 dark:text-neutral-400">
-          {query ? `Results for "${query}"` : activeCategory === "all" ? "All services" : activeLabel}
-        </h2>
-
-        {filtered.length === 0 ? (
-          <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-dashed border-neutral-200 py-16 text-center dark:border-neutral-800">
-            <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">No services found</p>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400">Try a different search term or category</p>
+        ) : isLoading ? (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="h-40 animate-pulse rounded-2xl bg-neutral-100 dark:bg-neutral-800" />
+            ))}
           </div>
         ) : (
-          <motion.div layout className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            <AnimatePresence>
-              {filtered.map((s, i) => (
-                <motion.div
-                  key={s.id}
-                  layout
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  transition={{ duration: 0.25, delay: i * 0.03 }}
-                >
-                  <ServiceCard service={s} variant="full" selected={selectedId === s.id} onSelect={() => setSelectedId(s.id)} />
-                </motion.div>
-              ))}
-            </AnimatePresence>
-          </motion.div>
+          <>
+            {activeCategory === "all" && !query && popular.length > 0 && (
+              <div className="mb-8">
+                <h2 className="mb-3 text-sm font-semibold text-neutral-500 dark:text-neutral-400">Popular right now</h2>
+                <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:mx-0 sm:px-0">
+                  {popular.map((s, i) => (
+                    <ServiceCard
+                      key={s.id}
+                      service={s as any}
+                      index={i}
+                      variant="full"
+                      selected={selectedId === s.id}
+                      onSelect={() => setSelectedId(s.id)}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <h2 className="mb-3 text-sm font-semibold text-neutral-500 dark:text-neutral-400">
+              {query ? `Results for "${query}"` : activeCategory === "all" ? "All services" : activeLabel}
+            </h2>
+
+            {filtered.length === 0 ? (
+              <div className="flex flex-col items-center gap-1.5 rounded-2xl border border-dashed border-neutral-200 py-16 text-center dark:border-neutral-800">
+                <p className="text-sm font-medium text-neutral-900 dark:text-neutral-100">No services found</p>
+                <p className="text-xs text-neutral-500 dark:text-neutral-400">Try a different search term or category</p>
+              </div>
+            ) : (
+              <motion.div layout className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                <AnimatePresence>
+                  {filtered.map((s, i) => (
+                    <motion.div
+                      key={s.id}
+                      layout
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.25, delay: i * 0.03 }}
+                    >
+                      <ServiceCard
+                        service={s as any}
+                        variant="full"
+                        selected={selectedId === s.id}
+                        onSelect={() => setSelectedId(s.id)}
+                      />
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+              </motion.div>
+            )}
+          </>
         )}
       </div>
 
+      {/* Bottom action bar */}
       <AnimatePresence>
         {selectedId && selectedService && (
           <motion.div
@@ -140,16 +241,15 @@ export function SelectService() {
 
 function CategoryChip({
   label,
-  icon,
+  iconUrl,
   active,
   onClick,
 }: {
   label: string;
-  icon?: React.ReactNode;
+  iconUrl?: string;
   active: boolean;
   onClick: () => void;
 }) {
-  const smallIcon = icon && isValidElement(icon) ? cloneElement(icon as React.ReactElement<{ className?: string }>, { className: "h-3.5 w-3.5" }) : icon;
   return (
     <button
       onClick={onClick}
@@ -159,7 +259,10 @@ function CategoryChip({
           : "border-neutral-200 bg-white text-neutral-600 hover:border-[#E3C56A] hover:text-[#96730B] dark:border-neutral-800 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:text-[#E3B341]"
       }`}
     >
-      {smallIcon}
+      {iconUrl && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={iconUrl} alt="" className="h-3.5 w-3.5 object-contain" />
+      )}
       {label}
     </button>
   );

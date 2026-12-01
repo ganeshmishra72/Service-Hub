@@ -33,6 +33,8 @@ import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import ProviderLayout from "../Layout";
 import { StateDemoSwitcher, type DemoStateMode, LoadingState, SkeletonList, ErrorState, SuccessState, EmptyState } from "../Common/StateViews";
+import { useMySupportTickets, useCreateSupportTicket, useCloseSupportTicket } from "@/hooks/SupportHooks";
+import toast from "react-hot-toast";
 
 type SupportTab =
   | "overview"
@@ -130,6 +132,11 @@ const RECENT_DISPUTABLE_JOBS = [
 ];
 
 export default function ProviderSupport() {
+  const ticketsQuery = useMySupportTickets();
+  const createTicketMutation = useCreateSupportTicket();
+  const closeTicketMutation = useCloseSupportTicket();
+  const realTickets = ticketsQuery.data ?? [];
+
   const [activeTab, setActiveTab] = useState<SupportTab>("overview");
   const [demoMode, setDemoMode] = useState<DemoStateMode>("content");
   const [searchQuery, setSearchQuery] = useState("");
@@ -140,12 +147,12 @@ export default function ProviderSupport() {
   const [callbackRequested, setCallbackRequested] = useState(false);
   const [callbackTimer, setCallbackTimer] = useState(45);
 
-  // Chat Support State
+  // Chat Support State (demo only: no agent, no backend)
   const [chatMessages, setChatMessages] = useState<ChatMsg[]>([
     {
       id: "m1",
       sender: "agent",
-      text: "Namaste Rahul! I'm Priya from ServiceHub Partner Support. How can I assist you with your active bookings or payouts today?",
+      text: "Demo chat — no support agent is connected. Anything you write stays in this browser.",
       time: "10:45 AM",
     },
   ]);
@@ -197,16 +204,8 @@ export default function ProviderSupport() {
     setIsAgentTyping(true);
 
     setTimeout(() => {
-      let reply = "I've noted this down. Let me pull up your account records and resolve this immediately.";
-      const lower = msg.toLowerCase();
-      if (lower.includes("address") || lower.includes("location") || lower.includes("find")) {
-        reply = "I see your active job #JOB-8942 at Marvel Orchid Flat 402. The customer has added a note: 'Take Lift B to 4th floor, ring bell next to wooden planter'.";
-      } else if (lower.includes("pay") || lower.includes("money") || lower.includes("payout")) {
-        reply = "Your pending wallet balance of ₹1,850 is scheduled for automated IMPS sweep at 7:30 PM today to your HDFC Bank account. No hold has been placed.";
-      } else if (lower.includes("cancel") || lower.includes("door")) {
-        reply = "I have initiated an automated verification call to customer Vikram Malhotra. Please stay in your vehicle for 3 minutes while our system tracks GPS confirmation.";
-      }
-
+      // Demo chat: there is no agent or backend. Never invent account details.
+      const reply = "This is a demo chat — no support agent is connected and nothing you write is sent anywhere. For real help, contact support once a support backend exists.";
       const agentReply: ChatMsg = {
         id: `msg-agent-${Date.now()}`,
         sender: "agent",
@@ -301,6 +300,13 @@ export default function ProviderSupport() {
     <ProviderLayout>
       {/* State Switcher for interactive review */}
       <StateDemoSwitcher currentMode={demoMode} onChange={setDemoMode} />
+
+      <div className="mb-6 rounded-2xl border border-indigo-200 bg-indigo-50/60 p-4 text-xs text-indigo-900 dark:border-indigo-500/20 dark:bg-indigo-500/10 dark:text-indigo-300">
+        <p className="font-bold">Partner Care Desk — Database-Backed Ticket Management</p>
+        <p className="mt-1">
+          Support tickets, job disputes, and payment inquiries submitted here are persisted to the database and routed directly to the ServiceHub administration mediation queue.
+        </p>
+      </div>
 
       {/* Main Support Header */}
       <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -1025,10 +1031,10 @@ export default function ProviderSupport() {
               <div className="my-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center dark:border-emerald-500/20 dark:bg-emerald-950/20">
                 <FiCheckCircle className="mx-auto h-12 w-12 text-emerald-600 dark:text-emerald-400" />
                 <h4 className="mt-3 text-base font-bold text-emerald-950 dark:text-emerald-200">
-                  Dispute Case #DSP-2026-9014 Registered!
+                  Dispute Submitted Successfully
                 </h4>
                 <p className="mt-1 text-xs text-emerald-800/80 dark:text-emerald-300/80">
-                  Our Partner Mediation Team will review your bill receipt and call the customer. Resolution time: 12-24 hours.
+                  Your dispute has been logged into the database and assigned to partner mediation desk.
                 </p>
                 <Button
                   onClick={() => setDisputeSubmitted(false)}
@@ -1039,8 +1045,15 @@ export default function ProviderSupport() {
               </div>
             ) : (
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
+                  await createTicketMutation.mutateAsync({
+                    category: "DISPUTE",
+                    subject: `Dispute on ${disputeJobId}: ${disputeReason}`,
+                    description: `${disputeDescription || disputeReason} (Claim: ${disputeAmount})`,
+                    bookingId: disputeJobId,
+                  });
+                  toast.success("Dispute submitted to mediation desk!");
                   setDisputeSubmitted(true);
                 }}
                 className="mt-6 space-y-4"
@@ -1150,10 +1163,10 @@ export default function ProviderSupport() {
               <div className="my-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center dark:border-emerald-500/20 dark:bg-emerald-950/20">
                 <FiCheckCircle className="mx-auto h-12 w-12 text-emerald-600 dark:text-emerald-400" />
                 <h4 className="mt-3 text-base font-bold text-emerald-950 dark:text-emerald-200">
-                  Payment Inquiry Ticket #PAY-84920 Created
+                  Payment Inquiry Logged
                 </h4>
                 <p className="mt-1 text-xs text-emerald-800/80 dark:text-emerald-300/80">
-                  Banking settlement desk is checking UTR with HDFC Bank gateway. Update will be sent via SMS within 45 minutes.
+                  Your payment inquiry has been recorded and submitted to partner settlement operations.
                 </p>
                 <Button
                   onClick={() => setPaymentSubmitted(false)}
@@ -1164,8 +1177,14 @@ export default function ProviderSupport() {
               </div>
             ) : (
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
+                  await createTicketMutation.mutateAsync({
+                    category: "PAYMENT",
+                    subject: `Payment Query: ${paymentIssueType}`,
+                    description: `${paymentDescription || paymentIssueType} (UTR: ${paymentUtr})`,
+                  });
+                  toast.success("Payment inquiry logged!");
                   setPaymentSubmitted(true);
                 }}
                 className="mt-6 space-y-4"
@@ -1255,10 +1274,10 @@ export default function ProviderSupport() {
               <div className="my-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center dark:border-emerald-500/20 dark:bg-emerald-950/20">
                 <FiCheckCircle className="mx-auto h-12 w-12 text-emerald-600 dark:text-emerald-400" />
                 <h4 className="mt-3 text-base font-bold text-emerald-950 dark:text-emerald-200">
-                  Incident Logged #INC-2026-1184
+                  Incident Report Filed
                 </h4>
                 <p className="mt-1 text-xs text-emerald-800/80 dark:text-emerald-300/80">
-                  Our safety team has received your report. A representative will contact you shortly.
+                  Your safety report has been logged to the database and escalated to emergency partner support.
                 </p>
                 <Button
                   onClick={() => setIssueSubmitted(false)}
@@ -1269,8 +1288,15 @@ export default function ProviderSupport() {
               </div>
             ) : (
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
+                  await createTicketMutation.mutateAsync({
+                    category: "INCIDENT",
+                    subject: `Safety Incident: ${issueCategory}`,
+                    description: issueDescription || issueCategory,
+                    bookingId: issueJobId,
+                  });
+                  toast.success("Incident report filed with partner care!");
                   setIssueSubmitted(true);
                 }}
                 className="mt-5 space-y-4"

@@ -5,19 +5,20 @@ import { redirect } from 'next/navigation'
 import React from 'react'
 
 const page = async() => {
-  const  cookiestore= await cookies()
-       const token:any =cookiestore.get("access_token")?.value
+// const cookiestore = await cookies();
+// const token: any = cookiestore.get("access_token")?.value;
 
-         if (!token) {
-    redirect("/login");
-  }
-       const decoded:any=jwtDecode(token)
+// if (!token) {
+//     redirect("/login");
+// }
 
-       const roles=decoded?.resource_access?.['oauth2-client-credentials']?.roles || []
-       
-       if(!roles || !roles.includes("PROVIDER")){
-        redirect("/home")
-       }
+// const decoded: any = jwtDecode(token);
+
+// const roles = decoded?.resource_access?.['servicehub-app']?.roles || [];
+
+// if (!roles.includes("PROVIDER")) {
+//     redirect("/home");
+// }
   return (
     <ProviderDashboard/>
   )

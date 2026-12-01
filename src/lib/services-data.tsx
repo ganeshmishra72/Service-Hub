@@ -8,7 +8,7 @@ export interface Category {
   id: string;
   name: string;
   subtitle: string;
-  icon: React.ReactNode;
+  icon: React.ReactNode | string;
 }
 
 export interface Service {

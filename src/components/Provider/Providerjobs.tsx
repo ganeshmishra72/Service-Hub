@@ -3,6 +3,8 @@
 
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
+import axios from "axios";
+import toast from "react-hot-toast";
 import { AnimatePresence, motion, type Variants } from "motion/react";
 import {
   FiArrowRight,
@@ -24,6 +26,15 @@ import ProviderRequests, {
   type ServiceRequest,
 } from "./Providerrequests";
 import ProviderLayout from "./Layout";
+import { ErrorState, SkeletonList } from "./Common/StateViews";
+import {
+  useCompleteBooking,
+  useMarkBookingArrived,
+  useMarkBookingOnTheWay,
+  useProviderBookings,
+  useStartBooking,
+} from "@/hooks/BookingHooks";
+import type { BookingResponse, BookingStatus } from "@/types/booking";
 
 type JobStatus =
   | "Upcoming"
@@ -60,6 +71,50 @@ const STATUS_FLOW: JobStatus[] = [
 
 const FILTERS: JobFilter[] = ["All", ...STATUS_FLOW];
 
+/* -------------------------------------------------------------------------- */
+/* Real-backend adapter                                                        */
+/* -------------------------------------------------------------------------- */
+
+const BOOKING_TO_JOB: Record<BookingStatus, JobStatus | null> = {
+  REQUESTED: null,
+  MATCHING: null,
+  PROVIDER_ASSIGNED: "Upcoming",
+  ACCEPTED: "Upcoming",
+  ON_THE_WAY: "On the way",
+  ARRIVED: "Arrived",
+  IN_PROGRESS: "In progress",
+  COMPLETED: "Completed",
+  CANCELLED: null,
+  REJECTED: null,
+  FAILED: null,
+};
+
+function toJob(booking: BookingResponse): Job {
+  const status = BOOKING_TO_JOB[booking.status];
+  const scheduled = new Date(booking.scheduledAt);
+  const price = booking.finalPrice ?? booking.estimatedPrice;
+  return {
+    id: booking.id,
+    customer: `Customer ${booking.customerId.slice(0, 8)}`,
+    service: booking.problemDescription?.slice(0, 48) || "Service job",
+    time: Number.isNaN(scheduled.getTime())
+      ? "—"
+      : scheduled.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }),
+    location: `Address ${booking.addressId.slice(0, 8)}`,
+    price: price === null || price === undefined ? "Price on inspection" : `₹${price}`,
+    status: status ?? "Upcoming",
+  };
+}
+
+function backendErrorMessage(error: unknown, fallback: string): string {
+  if (axios.isAxiosError(error)) {
+    return (
+      (error.response?.data as { message?: string } | undefined)?.message || fallback
+    );
+  }
+  return fallback;
+}
+
 const STATUS_STYLES: Record<JobStatus, StatusStyle> = {
   Upcoming: {
     icon: FiCalendar,
@@ -93,54 +148,6 @@ const STATUS_STYLES: Record<JobStatus, StatusStyle> = {
   },
 };
 
-const INITIAL_JOBS: Job[] = [
-  {
-    id: "job-1",
-    customer: "Rahul Mehta",
-    service: "AC Repair",
-    time: "09:30 AM",
-    location: "Sunrise Residency, Flat 210",
-    price: "₹850",
-    status: "Completed",
-  },
-  {
-    id: "job-2",
-    customer: "Amit Patil",
-    service: "Tap Repair",
-    time: "12:00 PM",
-    location: "Green Park Colony, House 7",
-    price: "₹350",
-    status: "In progress",
-  },
-  {
-    id: "job-3",
-    customer: "Kavita Rao",
-    service: "Geyser Repair",
-    time: "02:00 PM",
-    location: "Maple Court, Block C, Flat 12",
-    price: "₹600",
-    status: "Arrived",
-  },
-  {
-    id: "job-4",
-    customer: "Sneha Kulkarni",
-    service: "Water Purifier Service",
-    time: "03:15 PM",
-    location: "Riverside Homes, Villa 4",
-    price: "₹500",
-    status: "On the way",
-  },
-  {
-    id: "job-5",
-    customer: "Priya Nair",
-    service: "Fan Installation",
-    time: "04:00 PM",
-    location: "Orchid Heights, Tower 2, Flat 1102",
-    price: "₹450",
-    status: "Upcoming",
-  },
-];
-
 const containerVariants: Variants = {
   hidden: { opacity: 0 },
   show: { opacity: 1, transition: { staggerChildren: 0.07 } },
@@ -154,37 +161,76 @@ const itemVariants: Variants = {
 export default function ProviderJobs() {
   const [tab, setTab] = useState<JobsTab>("schedule");
   const [filter, setFilter] = useState<JobFilter>("All");
-  const [jobs, setJobs] = useState<Job[]>(INITIAL_JOBS);
   const [requestCount, setRequestCount] = useState<number>(0);
+  const [advancingId, setAdvancingId] = useState<string | null>(null);
+
+  const bookingsQuery = useProviderBookings();
+  const onTheWayMutation = useMarkBookingOnTheWay();
+  const arrivedMutation = useMarkBookingArrived();
+  const startMutation = useStartBooking();
+  const completeMutation = useCompleteBooking();
+
+  const jobs = useMemo<Job[]>(
+    () =>
+      (bookingsQuery.data ?? [])
+        .filter((b) => BOOKING_TO_JOB[b.status] !== null)
+        .map(toJob),
+    [bookingsQuery.data]
+  );
 
   const handleCountChange = useCallback((count: number): void => {
     setRequestCount(count);
   }, []);
 
-  const handleAccept = useCallback((request: ServiceRequest): void => {
-    setJobs((prev) => [
-      ...prev,
-      {
-        id: `job-${request.id}`,
-        customer: request.customer,
-        service: request.service,
-        time: request.time,
-        location: request.address,
-        price: request.estimatedPrice,
-        status: "Upcoming",
-      },
-    ]);
+  const handleAccept = useCallback((_request: ServiceRequest): void => {
+    // The accept itself already ran in the requests tab (real API + cache
+    // invalidation refreshes this schedule). Nothing local to merge.
+    toast.success("Booking accepted — see Today's Schedule");
   }, []);
 
-  const handleAdvance = (id: string): void => {
-    // TODO: sync job status with backend
-    setJobs((prev) =>
-      prev.map((job) => {
-        if (job.id !== id) return job;
-        const next = STATUS_FLOW[STATUS_FLOW.indexOf(job.status) + 1];
-        return next ? { ...job, status: next } : job;
-      }),
-    );
+  const handleAdvance = (job: Job): void => {
+    if (advancingId) return;
+    setAdvancingId(job.id);
+    const done = (message: string) => {
+      toast.success(message);
+      setAdvancingId(null);
+    };
+    const failed = (error: unknown, fallback: string) => {
+      toast.error(backendErrorMessage(error, fallback));
+      setAdvancingId(null);
+    };
+    switch (job.status) {
+      case "Upcoming":
+        onTheWayMutation.mutate(job.id, {
+          onSuccess: () => done("Marked on the way"),
+          onError: (e) => failed(e, "Could not update status"),
+        });
+        break;
+      case "On the way":
+        arrivedMutation.mutate(job.id, {
+          onSuccess: () => done("Marked arrived"),
+          onError: (e) => failed(e, "Could not update status"),
+        });
+        break;
+      case "Arrived":
+        startMutation.mutate(job.id, {
+          onSuccess: () => done("Service started"),
+          onError: (e) => failed(e, "Could not update status"),
+        });
+        break;
+      case "In progress":
+        completeMutation.mutate(
+          { id: job.id },
+          {
+            onSuccess: () => done("Job completed"),
+            onError: (e) => failed(e, "Could not update status"),
+          }
+        );
+        break;
+      default:
+        setAdvancingId(null);
+        break;
+    }
   };
 
   const counts = useMemo(() => {
@@ -319,6 +365,16 @@ export default function ProviderJobs() {
         </motion.div>
 
         <motion.ul variants={itemVariants} className="flex flex-col gap-4">
+          {bookingsQuery.isLoading ? (
+            <SkeletonList count={3} />
+          ) : bookingsQuery.isError ? (
+            <ErrorState
+              title="Could not load jobs"
+              description="The booking service is unreachable. Check that the backend is running and try again."
+              errorCode="ERR_JOBS_UNAVAILABLE"
+              onRetry={() => bookingsQuery.refetch()}
+            />
+          ) : (
           <AnimatePresence initial={false} mode="popLayout">
             {visibleJobs.map((job) => {
               const style = STATUS_STYLES[job.status];
@@ -398,11 +454,12 @@ export default function ProviderJobs() {
                           <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.97 }}>
                             <Button
                               type="button"
-                              onClick={() => handleAdvance(job.id)}
+                              onClick={() => handleAdvance(job)}
+                              disabled={advancingId === job.id}
                               aria-label={`${style.nextLabel} for ${job.service}, ${job.customer}`}
                               className="h-11 gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-5 text-white shadow-md shadow-indigo-500/30 hover:from-indigo-500 hover:to-violet-500"
                             >
-                              {style.nextLabel}
+                              {advancingId === job.id ? "Updating..." : style.nextLabel}
                               <FiArrowRight className="h-4 w-4" />
                             </Button>
                           </motion.div>
@@ -438,9 +495,10 @@ export default function ProviderJobs() {
               );
             })}
           </AnimatePresence>
+          )}
         </motion.ul>
 
-        {visibleJobs.length === 0 && (
+        {!bookingsQuery.isLoading && !bookingsQuery.isError && visibleJobs.length === 0 && (
           <motion.div
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}

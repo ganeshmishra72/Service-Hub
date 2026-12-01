@@ -2,10 +2,13 @@
 
 import * as React from "react";
 import Link from "next/link";
+import axios from "axios";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import { FiArrowLeft, FiArrowRight, FiAlertCircle, FiCheck, FiLoader, FiMail } from "react-icons/fi";
 import { Button } from "@/components/ui/button";
 import AuthLayout from "./Layout";
+import { resendVerificationEmail, verifyEmail } from "@/service/AuthService";
 
 const OTP_LENGTH = 6;
 const RESEND_SECONDS = 30;
@@ -21,10 +24,15 @@ interface OtpVerificationProps {
   contact?: string;
 }
 
-export default function OtpVerification({ contact = "jordan@company.com" }: OtpVerificationProps) {
+export default function OtpVerification({ contact }: OtpVerificationProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const email = searchParams.get("email") || contact || "";
   const [digits, setDigits] = React.useState<string[]>(Array(OTP_LENGTH).fill(""));
   const [status, setStatus] = React.useState<"idle" | "loading" | "success" | "error">("idle");
+  const [errorMessage, setErrorMessage] = React.useState("That code didn't match. Try again.");
   const [secondsLeft, setSecondsLeft] = React.useState(RESEND_SECONDS);
+  const [resending, setResending] = React.useState(false);
   const inputRefs = React.useRef<(HTMLInputElement | null)[]>([]);
 
   React.useEffect(() => {
@@ -72,23 +80,51 @@ export default function OtpVerification({ contact = "jordan@company.com" }: OtpV
 
   async function handleVerify() {
     if (!isComplete || status === "loading") return;
+    if (!email) {
+      setErrorMessage("No email address found. Register again to receive a code.");
+      setStatus("error");
+      return;
+    }
     setStatus("loading");
     try {
-      // TODO: call verify-otp API
-      await new Promise((resolve) => setTimeout(resolve, 1200));
+      await verifyEmail({ email, code });
       setStatus("success");
-    } catch {
+    } catch (error) {
+      setErrorMessage(
+        axios.isAxiosError(error)
+          ? (error.response?.data as { message?: string } | undefined)?.message ||
+              "That code didn't match. Try again."
+          : "That code didn't match. Try again."
+      );
       setStatus("error");
     }
   }
 
-  function handleResend() {
-    if (secondsLeft > 0) return;
-    setSecondsLeft(RESEND_SECONDS);
-    setDigits(Array(OTP_LENGTH).fill(""));
-    setStatus("idle");
-    inputRefs.current[0]?.focus();
-    // TODO: call resend-otp API
+  async function handleResend() {
+    if (secondsLeft > 0 || resending) return;
+    if (!email) {
+      setErrorMessage("No email address found. Register again to receive a code.");
+      setStatus("error");
+      return;
+    }
+    setResending(true);
+    try {
+      await resendVerificationEmail(email);
+      setSecondsLeft(RESEND_SECONDS);
+      setDigits(Array(OTP_LENGTH).fill(""));
+      setStatus("idle");
+      inputRefs.current[0]?.focus();
+    } catch (error) {
+      setErrorMessage(
+        axios.isAxiosError(error)
+          ? (error.response?.data as { message?: string } | undefined)?.message ||
+              "Could not resend the code. Try again."
+          : "Could not resend the code. Try again."
+      );
+      setStatus("error");
+    } finally {
+      setResending(false);
+    }
   }
 
   return (
@@ -113,7 +149,7 @@ export default function OtpVerification({ contact = "jordan@company.com" }: OtpV
         </h2>
         <p className="flex items-center gap-1.5 text-sm text-[#5B6961] dark:text-[#8FA398]">
           <FiMail className="h-4 w-4" />
-          We sent a 6-digit code to {maskEmail(contact)}
+          We sent a 6-digit code to {maskEmail(email || "your email")}
         </p>
       </div>
 
@@ -141,13 +177,13 @@ export default function OtpVerification({ contact = "jordan@company.com" }: OtpV
               </p>
             </div>
             <Button
-              
+              onClick={() => router.replace("/login")}
               className="mt-2 h-11 w-full rounded-xl bg-[#1F5C4E] text-[#F5F6F1] hover:bg-[#1A4E42]"
             >
-              <Link href="/dashboard" className="flex items-center justify-center gap-2">
-                Continue to your vault
+              <span className="flex items-center justify-center gap-2">
+                Continue to sign in
                 <FiArrowRight className="h-4 w-4" />
-              </Link>
+              </span>
             </Button>
           </motion.div>
         ) : (
@@ -192,7 +228,7 @@ export default function OtpVerification({ contact = "jordan@company.com" }: OtpV
                   className="mt-4 flex items-start gap-2 overflow-hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-400"
                 >
                   <FiAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-                  <span>That code didn&apos;t match. Try again.</span>
+                  <span>{errorMessage}</span>
                 </motion.div>
               )}
             </AnimatePresence>

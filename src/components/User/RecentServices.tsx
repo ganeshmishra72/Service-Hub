@@ -1,17 +1,17 @@
 "use client";
 
+import { useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
-import { FiCheckCircle, FiXCircle, FiChevronRight } from "react-icons/fi";
+import { FiCheckCircle, FiXCircle, FiChevronRight, FiClock } from "react-icons/fi";
 import { MdAcUnit } from "react-icons/md";
-import { GiPipes } from "react-icons/gi";
-import { FiZap } from "react-icons/fi";
+import { useMyBookings } from "@/hooks/BookingHooks";
 
 // ==================================================
 // TYPES & DATA
 // ==================================================
 
-type BookingStatus = "completed" | "cancelled";
+type BookingStatus = "completed" | "cancelled" | "active";
 
 interface Booking {
   id: string;
@@ -21,12 +21,6 @@ interface Booking {
   date: string;
   icon: React.ReactNode;
 }
-
-const RECENT_BOOKINGS: Booking[] = [
-  { id: "bk-1042", service: "AC Repair", status: "completed", amount: 650, date: "12 Sep 2026", icon: <MdAcUnit className="h-5 w-5" /> },
-  { id: "bk-1038", service: "Plumbing", status: "completed", amount: 350, date: "08 Sep 2026", icon: <GiPipes className="h-5 w-5" /> },
-  { id: "bk-1029", service: "Electrician", status: "cancelled", amount: null, date: "02 Sep 2026", icon: <FiZap className="h-5 w-5" /> },
-];
 
 const fadeUp = {
   hidden: { opacity: 0, y: 10 },
@@ -38,9 +32,17 @@ const fadeUp = {
 };
 
 function statusStyle(status: BookingStatus) {
-  return status === "completed"
-    ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400"
-    : "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-400";
+  if (status === "completed")
+    return "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-400";
+  if (status === "cancelled")
+    return "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-400";
+  return "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-500/20 dark:bg-blue-500/10 dark:text-blue-400";
+}
+
+function statusIcon(status: BookingStatus) {
+  if (status === "completed") return <FiCheckCircle className="h-3 w-3" />;
+  if (status === "cancelled") return <FiXCircle className="h-3 w-3" />;
+  return <FiClock className="h-3 w-3" />;
 }
 
 // ==================================================
@@ -54,10 +56,36 @@ interface RecentServicesProps {
 
 export default function RecentServices({ onSelectBooking, embedded = false }: RecentServicesProps) {
   const router = useRouter();
+  const { data, isLoading, isError } = useMyBookings();
+
+  const recentBookings: Booking[] = useMemo(
+    () =>
+      [...(data ?? [])]
+        .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))
+        .slice(0, 3)
+        .map((b) => ({
+          id: b.id,
+          service: b.problemDescription?.slice(0, 48) || "Service booking",
+          status:
+            b.status === "COMPLETED"
+              ? ("completed" as const)
+              : b.status === "CANCELLED" || b.status === "REJECTED" || b.status === "FAILED"
+                ? ("cancelled" as const)
+                : ("active" as const),
+          amount: b.finalPrice ?? b.estimatedPrice ?? null,
+          date: new Date(b.scheduledAt).toLocaleDateString("en-IN", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          }),
+          icon: <MdAcUnit className="h-5 w-5" />,
+        })),
+    [data]
+  );
 
   const handleSelect = (id: string) => {
     if (onSelectBooking) onSelectBooking(id);
-    else router.push(`/bookings/${id}`);
+    else router.push(`/request/booking/${id}`);
   };
 
   return (
@@ -80,7 +108,23 @@ export default function RecentServices({ onSelectBooking, embedded = false }: Re
       </motion.div>
 
       <div className="divide-y divide-neutral-100 rounded-2xl border border-neutral-100 bg-white dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-900">
-        {RECENT_BOOKINGS.map((booking, i) => (
+        {isLoading && (
+          <div className="space-y-3 p-4" aria-label="Loading recent bookings">
+            {[0, 1].map((i) => (
+              <div key={i} className="animate-pulse">
+                <div className="h-4 w-1/2 rounded bg-neutral-200 dark:bg-neutral-800" />
+                <div className="mt-2 h-3 w-1/3 rounded bg-neutral-100 dark:bg-neutral-800" />
+              </div>
+            ))}
+          </div>
+        )}
+        {!isLoading && !isError && recentBookings.length === 0 && (
+          <p className="px-4 py-6 text-center text-sm text-neutral-500 dark:text-neutral-400">
+            No bookings yet — your recent services will show up here.
+          </p>
+        )}
+        {!isLoading && !isError &&
+        recentBookings.map((booking, i) => (
           <motion.button
             key={booking.id}
             custom={i + 1}
@@ -104,11 +148,7 @@ export default function RecentServices({ onSelectBooking, embedded = false }: Re
                       booking.status
                     )}`}
                   >
-                    {booking.status === "completed" ? (
-                      <FiCheckCircle className="h-3 w-3" />
-                    ) : (
-                      <FiXCircle className="h-3 w-3" />
-                    )}
+                    {statusIcon(booking.status)}
                     {booking.status}
                   </span>
                   <span className="text-xs text-neutral-500 dark:text-neutral-400">

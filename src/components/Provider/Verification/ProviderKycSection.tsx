@@ -6,6 +6,7 @@ import {
   FiAlertTriangle,
   FiCheckCircle,
   FiClock,
+  FiDownload,
   FiEye,
   FiFileText,
   FiLock,
@@ -150,6 +151,25 @@ export default function ProviderKycSection() {
       setPreviewDoc({ doc, objectUrl: url, mimeType: contentType });
     } catch (err) {
       toast.error(normalizeKycError(err, "Failed to open private KYC document."));
+    } finally {
+      setPreviewLoadingId(null);
+    }
+  };
+
+  const handleDownload = async (doc: KycDocumentResponse) => {
+    setPreviewLoadingId(doc.id);
+    try {
+      const { blob } = await downloadKycDocumentBlob(doc.downloadPath);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = doc.originalFilename || `${doc.documentType.toLowerCase()}-kyc`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      toast.error(normalizeKycError(err, "Failed to download KYC document."));
     } finally {
       setPreviewLoadingId(null);
     }
@@ -416,6 +436,17 @@ export default function ProviderKycSection() {
                         >
                           <FiEye className="mr-1 h-3.5 w-3.5" />
                           {previewLoadingId === doc.id ? "Opening..." : "View"}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={previewLoadingId === doc.id}
+                          onClick={() => handleDownload(doc)}
+                          className="h-8 rounded-lg text-xs"
+                          title="Download private KYC document"
+                        >
+                          <FiDownload className="mr-1 h-3.5 w-3.5" />
+                          Download
                         </Button>
 
                         {doc.status === "REJECTED" && (

@@ -337,6 +337,19 @@ export default function ProviderDashboard({
                       }`
                     : "Upload Aadhaar & PAN documents to complete partner KYC verification."}
                 </p>
+                {kycSummaryQuery.data && kycSummaryQuery.data.documents.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {kycSummaryQuery.data.documents.map((doc) => (
+                      <Badge
+                        key={doc.id}
+                        variant="outline"
+                        className="text-[10px] font-medium"
+                      >
+                        {doc.documentLabel}: {doc.status}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
                 {kycSummaryQuery.data?.documents
                   .filter((d) => d.status === "REJECTED" && d.reviewNotes)
                   .map((d) => (

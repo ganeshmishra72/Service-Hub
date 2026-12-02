@@ -109,7 +109,7 @@ export function normalizeKycError(error: unknown, fallback = "KYC request failed
     if (status === 413) return "File size exceeds the 10 MB KYC upload limit.";
     if (status === 403) return "You do not have permission for this KYC action.";
     if (status === 502 || status === 503) {
-      return "Private cloud KYC storage is currently unavailable. Check backend cloud storage settings.";
+      return "Private Supabase KYC storage is currently unavailable. Check SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and SUPABASE_KYC_BUCKET in backend configuration.";
     }
     return error.message || fallback;
   }
@@ -160,17 +160,34 @@ export const deleteMyKycDocument = async (documentId: string): Promise<void> => 
 export const downloadKycDocumentBlob = async (
   downloadPath: string
 ): Promise<{ blob: Blob; contentType: string }> => {
-  const res = await apicall.get<Blob>(stripApiV1Prefix(downloadPath), {
-    responseType: "blob",
-    timeout: 30000,
-  });
-  return {
-    blob: res.data,
-    contentType:
-      typeof res.headers["content-type"] === "string"
-        ? res.headers["content-type"]
-        : res.data.type || "application/octet-stream",
-  };
+  try {
+    const res = await apicall.get<Blob>(stripApiV1Prefix(downloadPath), {
+      responseType: "blob",
+      timeout: 30000,
+    });
+    return {
+      blob: res.data,
+      contentType:
+        typeof res.headers["content-type"] === "string"
+          ? res.headers["content-type"]
+          : res.data.type || "application/octet-stream",
+    };
+  } catch (err) {
+    if (axios.isAxiosError(err) && err.response?.data instanceof Blob) {
+      try {
+        const text = await err.response.data.text();
+        const parsed = JSON.parse(text) as { message?: string; detail?: string };
+        if (parsed.message || parsed.detail) {
+          throw new Error(parsed.message || parsed.detail);
+        }
+      } catch (inner) {
+        if (inner instanceof Error && inner.message && !inner.message.startsWith("Unexpected")) {
+          throw inner;
+        }
+      }
+    }
+    throw err;
+  }
 };
 
 // Admin KYC APIs

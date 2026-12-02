@@ -23,10 +23,12 @@ import { useAuthStore } from '@/store/AuthStore';
 import { useHasValidAuthSession } from '@/lib/auth-session';
 import {
   useAICreditBalance,
+  useAIHealth,
   useSendChatMessage,
   useAIConversations,
   useDeleteAIConversation,
 } from '@/hooks/AIHooks';
+import { normalizeAiError } from '@/config/AIConfig';
 import { setPendingProblemImage } from '@/lib/problemImageStore';
 
 interface Message {
@@ -35,6 +37,7 @@ interface Message {
   text: string;
   actionUrl?: string;
   actionLabel?: string;
+  retryText?: string;
   timestamp: string;
 }
 
@@ -79,8 +82,10 @@ export function AIServiceAssistant() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
-  // Real credit balance & mutations (strictly enabled ONLY when authenticated session is verified)
+  // Real credit balance, AI health & mutations (strictly enabled ONLY when authenticated session is verified)
   const { data: creditBalance, refetch: refetchCredits } = useAICreditBalance();
+  const healthQuery = useAIHealth(isOpen);
+  const isAiOffline = isOpen && healthQuery.isError;
   const chatMutation = useSendChatMessage();
   const { data: conversationsList, refetch: refetchConversations } = useAIConversations();
   const deleteConvMutation = useDeleteAIConversation();
@@ -120,6 +125,7 @@ export function AIServiceAssistant() {
     }
     setIsOpen(!isOpen);
     if (!isOpen) {
+      healthQuery.refetch();
       refetchCredits();
       refetchConversations();
     }
@@ -202,16 +208,13 @@ export function AIServiceAssistant() {
           setMessages((prev) => [...prev, aiMsg]);
           refetchCredits();
         },
-        onError: (err: any) => {
-          const detail =
-            err?.response?.data?.detail ||
-            err?.message ||
-            'Could not complete request. Please verify your connection or login status.';
-
+        onError: (err: unknown) => {
+          const parsed = normalizeAiError(err);
           const errorMsg: Message = {
             id: (Date.now() + 1).toString(),
             sender: 'ai',
-            text: `⚠️ ${detail}`,
+            text: `⚠️ ${parsed.message}`,
+            retryText: parsed.isUnavailable || parsed.isTimeout ? text : undefined,
             timestamp: 'Error',
           };
           setMessages((prev) => [...prev, errorMsg]);
@@ -366,9 +369,16 @@ export function AIServiceAssistant() {
                 <div>
                   <div className="flex items-center gap-1.5">
                     <h3 className="font-bold text-sm text-white">Service HUB AI</h3>
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" />
+                    <span
+                      title={isAiOffline ? 'AI Service Unavailable' : 'AI Service Online'}
+                      className={`w-2 h-2 rounded-full inline-block ${
+                        isAiOffline ? 'bg-rose-400' : 'bg-emerald-400'
+                      }`}
+                    />
                   </div>
-                  <p className="text-[10px] text-neutral-400">MobileNetV2 &middot; Hybrid Diagnostics</p>
+                  <p className="text-[10px] text-neutral-400">
+                    {isAiOffline ? 'AI service offline' : 'MobileNetV2 · Hybrid Diagnostics'}
+                  </p>
                 </div>
               </div>
 
@@ -425,6 +435,19 @@ export function AIServiceAssistant() {
                 <span>History</span>
               </button>
             </div>
+
+            {isAiOffline && (
+              <div className="px-4 py-2 bg-rose-50 dark:bg-rose-950/30 border-b border-rose-200 dark:border-rose-900/50 text-[11px] text-rose-800 dark:text-rose-300 flex items-center justify-between gap-2">
+                <span>AI service is currently unavailable. Check FastAPI status and retry.</span>
+                <button
+                  type="button"
+                  onClick={() => healthQuery.refetch()}
+                  className="shrink-0 font-bold underline hover:opacity-80"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
 
             {/* CREDITS EXHAUSTED VIEW (TASK 3) */}
             {isCreditsExhausted ? (
@@ -508,6 +531,14 @@ export function AIServiceAssistant() {
                             }`}
                           >
                             <p className="whitespace-pre-line">{msg.text}</p>
+                            {msg.retryText && (
+                              <button
+                                onClick={() => handleSendMessage(msg.retryText)}
+                                className="mt-2 inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-rose-700"
+                              >
+                                Retry
+                              </button>
+                            )}
                             {msg.actionUrl && (
                               <button
                                 onClick={() => {

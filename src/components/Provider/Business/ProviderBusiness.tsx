@@ -2,6 +2,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import Link from "next/link";
 import { motion, AnimatePresence } from "motion/react";
 import {
   FiAward,
@@ -38,6 +39,7 @@ import { Card } from "@/components/ui/card";
 import ProviderLayout from "../Layout";
 import toast from "react-hot-toast";
 import { useUpdateProviderProfile } from "@/hooks/ProviderHooks";
+import { useProviderKycSummary } from "@/hooks/KycHooks";
 import { useAddProviderHoliday, useAddProviderPricing, useAddProviderSkill, useProviderHolidays, useProviderPricing, useProviderSkills, useRemoveProviderHoliday, useRemoveProviderPricing, useRemoveProviderSkill, useProviderCoverage, useCreateCoverage, useUpdateCoverage } from "@/hooks/BusinessHooks";
 
 export interface SkillItem {
@@ -237,6 +239,7 @@ export default function ProviderBusiness() {
   // Skills State
   
   // Remote state
+  const kycSummaryQuery = useProviderKycSummary();
   const skillsQuery = useProviderSkills();
   const pricingQuery = useProviderPricing();
   const holidaysQuery = useProviderHolidays();
@@ -607,17 +610,27 @@ export default function ProviderBusiness() {
               </div>
 
               {/* Verification & KYC Status Badges */}
-              <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-4 dark:border-emerald-700/30 dark:bg-emerald-950/20">
-                <div className="flex items-center gap-3">
-                  <FiCheckCircle className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
-                  <div>
-                    <h4 className="text-sm font-bold text-emerald-950 dark:text-emerald-200">
-                      Background Checked & Police Clearance
-                    </h4>
-                    <p className="text-xs text-emerald-800 dark:text-emerald-300">
-                      National identity (Aadhaar & PAN) verified on 12 Jan 2026. Criminal record check clear.
-                    </p>
+              <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-white/10 dark:bg-white/[0.02]">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <FiShield className="h-6 w-6 text-indigo-600 dark:text-indigo-400" />
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                        Identity &amp; KYC Verification: {kycSummaryQuery.data?.verificationStatus || "PENDING"}
+                      </h4>
+                      <p className="text-xs text-slate-600 dark:text-neutral-400">
+                        {kycSummaryQuery.data
+                          ? `${kycSummaryQuery.data.uploadedCount} uploaded · ${kycSummaryQuery.data.verifiedCount} verified · ${kycSummaryQuery.data.pendingCount} pending`
+                          : "Upload Aadhaar & PAN documents in the KYC Verification Center."}
+                      </p>
+                    </div>
                   </div>
+                  <Link
+                    href="/provider/verification"
+                    className="rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+                  >
+                    Open KYC Vault
+                  </Link>
                 </div>
               </div>
             </Card>

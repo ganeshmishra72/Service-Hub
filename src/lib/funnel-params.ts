@@ -10,6 +10,7 @@ export interface FunnelParams {
     aiConfidence?: string;
     aiProblem?: string;
     aiAnalysisId?: string;
+    aiRequestId?: string;
     aiServiceName?: string;
     severity?: string;
     explanation?: string;
@@ -27,6 +28,7 @@ const KEYS: (keyof FunnelParams)[] = [
     "aiConfidence",
     "aiProblem",
     "aiAnalysisId",
+    "aiRequestId",
     "aiServiceName",
     "severity",
     "explanation",

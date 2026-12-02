@@ -3,25 +3,47 @@ import { useHasValidAuthSession } from "@/lib/auth-session";
 import {
   analyzeProblemImage,
   analyzeWithCnnOnly,
+  analyzeWithLangchain,
   assistClarification,
-  saveAIAnalysis,
-  getCustomerAIAnalyses,
+  checkAiHealth,
+  deleteConversation,
+  getAiCategories,
+  getConversation,
+  getConversations,
   getCreditBalance,
   getCreditHistory,
   getCreditUsageSummary,
+  getCustomerAIAnalyses,
+  getHybridRoutingStats,
+  saveAIAnalysis,
   sendChatMessage,
-  getConversations,
-  getConversation,
-  deleteConversation,
-  analyzeMediaAndProblem,
-  classifyProblemText,
-  ChatMessageRequest,
-  AnalysisResponse,
-  ClarificationRequest,
-  PersistAIAnalysisRequest,
+  type ChatMessageRequest,
+  type ClarificationRequest,
+  type PersistAIAnalysisRequest,
 } from "@/service/AIService";
 
+export const useAIHealth = (enabled = true) => {
+  return useQuery({
+    queryKey: ["ai-health"],
+    queryFn: checkAiHealth,
+    enabled,
+    retry: 1,
+    staleTime: 15_000,
+    refetchOnWindowFocus: false,
+  });
+};
+
+export const useAICategories = () => {
+  return useQuery({
+    queryKey: ["ai-categories"],
+    queryFn: getAiCategories,
+    retry: 1,
+    staleTime: 5 * 60_000,
+  });
+};
+
 export const useAnalyzeProblemImage = () => {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({
       file,
@@ -32,6 +54,9 @@ export const useAnalyzeProblemImage = () => {
       description?: string;
       mode?: string;
     }) => analyzeProblemImage(file, description, mode),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["ai-credits-balance"] });
+    },
   });
 };
 
@@ -42,9 +67,34 @@ export const useAnalyzeWithCnnOnly = () => {
   });
 };
 
+export const useAnalyzeWithLangchain = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ file, description }: { file: File | Blob; description?: string }) =>
+      analyzeWithLangchain(file, description),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["ai-credits-balance"] });
+    },
+  });
+};
+
 export const useAssistClarification = () => {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: ClarificationRequest) => assistClarification(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["ai-credits-balance"] });
+    },
+  });
+};
+
+export const useHybridRoutingStats = () => {
+  const hasValidSession = useHasValidAuthSession();
+  return useQuery({
+    queryKey: ["ai-routing-stats"],
+    queryFn: getHybridRoutingStats,
+    enabled: hasValidSession,
+    retry: 1,
   });
 };
 
@@ -64,14 +114,6 @@ export const useCustomerAIAnalyses = (customerId?: string) => {
     queryKey: ["ai-analysis", customerId],
     queryFn: () => getCustomerAIAnalyses(customerId!),
     enabled: hasValidSession && !!customerId,
-  });
-};
-
-// Legacy stubs for existing pages
-export const useAIAnalysis = () => {
-  return useMutation({
-    mutationFn: (data: { description?: string; image_base64?: string }) =>
-      analyzeMediaAndProblem(data),
   });
 };
 
@@ -123,6 +165,7 @@ export const useAIConversations = () => {
     queryKey: ["ai-conversations"],
     queryFn: getConversations,
     enabled: hasValidSession,
+    retry: 1,
   });
 };
 

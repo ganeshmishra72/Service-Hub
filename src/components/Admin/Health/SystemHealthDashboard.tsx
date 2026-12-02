@@ -18,6 +18,8 @@ import {
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { AI_API_ORIGIN } from "@/config/AIConfig";
+import { checkAiHealth } from "@/service/AIService";
 
 interface ServiceHealth {
   name: string;
@@ -135,10 +137,10 @@ const INITIAL_SERVICES: ServiceHealth[] = [
     name: "AI Microservice (FastAPI + CV)",
     type: "ai",
     port: 8089,
-    url: "http://localhost:8089/health",
-    status: "UP",
-    latencyMs: 38,
-    version: "FastAPI 0.115 + MobileNetV2",
+    url: AI_API_ORIGIN ? `${AI_API_ORIGIN}/api/v1/ai/health` : "Not configured",
+    status: "DOWN",
+    latencyMs: 0,
+    version: "FastAPI 0.143 + MobileNetV2",
     description: "PyTorch CNN image diagnosis, Gemini multi-turn chat & credit deduction client"
   },
   {
@@ -189,23 +191,42 @@ export default function SystemHealthDashboard() {
   const [lastUpdated, setLastUpdated] = useState<string>("");
   const [activeTab, setActiveTab] = useState<"all" | "microservice" | "ai" | "infra">("all");
 
-  useEffect(() => {
-    setLastUpdated(new Date().toLocaleTimeString());
+  const probeAiService = React.useCallback(async () => {
+    const start = performance.now();
+    try {
+      const health = await checkAiHealth();
+      const elapsed = Math.max(1, Math.round(performance.now() - start));
+      setServices((prev) =>
+        prev.map((svc) =>
+          svc.type === "ai"
+            ? {
+                ...svc,
+                status: "UP",
+                latencyMs: elapsed,
+                version: `${health.model} (${health.version})`,
+              }
+            : svc
+        )
+      );
+    } catch {
+      setServices((prev) =>
+        prev.map((svc) =>
+          svc.type === "ai" ? { ...svc, status: "DOWN", latencyMs: 0 } : svc
+        )
+      );
+    }
   }, []);
 
-  const handleRefresh = () => {
+  useEffect(() => {
+    setLastUpdated(new Date().toLocaleTimeString());
+    probeAiService();
+  }, [probeAiService]);
+
+  const handleRefresh = async () => {
     setIsRefreshing(true);
-    setTimeout(() => {
-      // Simulate real-time ping updates with realistic jitter
-      setServices(prev =>
-        prev.map(svc => ({
-          ...svc,
-          latencyMs: Math.max(2, Math.floor(svc.latencyMs + (Math.random() * 8 - 4)))
-        }))
-      );
-      setLastUpdated(new Date().toLocaleTimeString());
-      setIsRefreshing(false);
-    }, 600);
+    await probeAiService();
+    setLastUpdated(new Date().toLocaleTimeString());
+    setIsRefreshing(false);
   };
 
   const filteredServices = activeTab === "all" 
@@ -375,7 +396,11 @@ export default function SystemHealthDashboard() {
               </div>
               <Badge 
                 variant="outline" 
-                className="bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-semibold dark:bg-emerald-950/40 dark:text-emerald-400"
+                className={
+                  svc.status === "DOWN"
+                    ? "bg-rose-50 text-rose-700 border-rose-200 text-[10px] font-semibold dark:bg-rose-950/40 dark:text-rose-400"
+                    : "bg-emerald-50 text-emerald-700 border-emerald-200 text-[10px] font-semibold dark:bg-emerald-950/40 dark:text-emerald-400"
+                }
               >
                 ● {svc.status}
               </Badge>

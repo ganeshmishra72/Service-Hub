@@ -17,6 +17,8 @@ import {
 import { FlowHeader } from './FlowHeader';
 import { readFunnelParams, withFunnelParams } from '@/lib/funnel-params';
 import { useFunnelService } from '@/hooks/ServiceHook';
+import { useAssistClarification } from '@/hooks/AIHooks';
+import { normalizeAiError } from '@/config/AIConfig';
 
 function getSeverityBadge(severity?: string) {
   switch ((severity || '').toUpperCase()) {
@@ -85,7 +87,44 @@ function AIResultContent() {
     searchParams.get('confidence') || funnel.aiConfidence || '88';
   const targetConfidence = Math.min(100, Math.max(1, parseInt(rawConfidence, 10) || 88));
 
+  const assistMutation = useAssistClarification();
+  const [clarificationAnswer, setClarificationAnswer] = useState('');
+  const [clarificationReply, setClarificationReply] = useState<string | null>(null);
+  const [clarificationError, setClarificationError] = useState<string | null>(null);
+  const [liveProblemOverride, setLiveProblemOverride] = useState<string | null>(null);
+  const [liveServiceOverride, setLiveServiceOverride] = useState<string | null>(null);
   const [confidence, setConfidence] = useState(0);
+
+  const displayProblem = liveProblemOverride || detectedProblem;
+  const displayServiceName = liveServiceOverride || detectedServiceName;
+  const requestId = searchParams.get('aiRequestId') || funnel.aiRequestId || 'req-followup';
+
+  const handleSubmitClarification = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const answer = clarificationAnswer.trim();
+    if (!answer) return;
+    setClarificationError(null);
+    try {
+      const res = await assistMutation.mutateAsync({
+        request_id: requestId,
+        category: funnel.category,
+        previous_problem: displayProblem,
+        customer_message: answer,
+      });
+      setClarificationReply(res.reply_message);
+      setClarificationAnswer('');
+      if (res.updated_prediction?.problem) {
+        setLiveProblemOverride(res.updated_prediction.problem);
+      }
+      if (res.updated_recommendation?.service_name || res.updated_recommendation?.service) {
+        setLiveServiceOverride(
+          res.updated_recommendation.service_name || res.updated_recommendation.service
+        );
+      }
+    } catch (err: unknown) {
+      setClarificationError(normalizeAiError(err).message);
+    }
+  };
 
   useEffect(() => {
     const controls = setInterval(() => {
@@ -192,7 +231,7 @@ function AIResultContent() {
 
               <div className="p-3.5 bg-white dark:bg-neutral-900 rounded-xl border border-neutral-200/80 dark:border-neutral-700">
                 <p className="text-neutral-900 dark:text-neutral-100 font-semibold text-base">
-                  {detectedProblem}
+                  {displayProblem}
                 </p>
                 <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1">
                   Identified via MobileNetV2 Neural Network &middot; Feature Extraction
@@ -208,14 +247,40 @@ function AIResultContent() {
                 <p className="leading-relaxed">{explanation}</p>
               </div>
 
-              {/* Follow-up Question if present */}
+              {/* Follow-up Question with live /api/v1/ai/assist clarification */}
               {followUpQuestion && (
-                <div className="p-3.5 bg-amber-50 dark:bg-amber-950/20 rounded-xl border border-amber-200 dark:border-amber-800/40 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
-                  <FiHelpCircle className="mt-0.5 text-amber-600 dark:text-amber-400 flex-shrink-0" size={16} />
-                  <div>
-                    <span className="font-bold">Technician Clarification:</span>{' '}
-                    <span>{followUpQuestion}</span>
+                <div className="p-3.5 bg-amber-50 dark:bg-amber-950/20 rounded-xl border border-amber-200 dark:border-amber-800/40 text-xs text-amber-900 dark:text-amber-200 space-y-2.5">
+                  <div className="flex items-start gap-2.5">
+                    <FiHelpCircle className="mt-0.5 text-amber-600 dark:text-amber-400 flex-shrink-0" size={16} />
+                    <div>
+                      <span className="font-bold">Technician Clarification:</span>{' '}
+                      <span>{followUpQuestion}</span>
+                    </div>
                   </div>
+                  {clarificationReply && (
+                    <div className="rounded-lg bg-white/80 dark:bg-neutral-900/70 p-2.5 text-neutral-800 dark:text-neutral-200 border border-amber-200/70 dark:border-amber-800/40">
+                      <span className="font-semibold text-[#96730B] dark:text-[#E3C56A]">AI Follow-up: </span>
+                      {clarificationReply}
+                    </div>
+                  )}
+                  {clarificationError && (
+                    <p className="text-rose-600 dark:text-rose-400 font-medium">{clarificationError}</p>
+                  )}
+                  <form onSubmit={handleSubmitClarification} className="flex gap-2">
+                    <input
+                      value={clarificationAnswer}
+                      onChange={(e) => setClarificationAnswer(e.target.value)}
+                      placeholder="Reply to refine AI recommendation..."
+                      className="flex-1 rounded-lg border border-amber-300 dark:border-amber-800 bg-white dark:bg-neutral-900 px-3 py-1.5 text-xs text-neutral-900 dark:text-neutral-100 outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={assistMutation.isPending || !clarificationAnswer.trim()}
+                      className="rounded-lg bg-[#B8860B] px-3 py-1.5 font-semibold text-white disabled:opacity-50"
+                    >
+                      {assistMutation.isPending ? 'Sending...' : 'Refine'}
+                    </button>
+                  </form>
                 </div>
               )}
             </div>
@@ -259,7 +324,7 @@ function AIResultContent() {
                 </div>
                 <div className="flex-1">
                   <h3 className="font-bold text-neutral-900 dark:text-neutral-100 text-base">
-                    {detectedServiceName}
+                    {displayServiceName}
                   </h3>
                   <p className="text-xs text-neutral-600 dark:text-neutral-400 mt-1">
                     Matched with active Service Catalog & certified technicians

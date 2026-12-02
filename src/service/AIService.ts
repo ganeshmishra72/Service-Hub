@@ -1,4 +1,5 @@
 import apicall from "@/config/APIConfig";
+import aiApicall from "@/config/AIConfig";
 
 export interface AlternativePrediction {
   problem: string;
@@ -35,6 +36,14 @@ export interface AnalysisResponse {
   follow_up_question?: string | null;
   action_message: string;
   execution_path?: string;
+}
+
+export interface AiHealthStatus {
+  status: string;
+  service: string;
+  version: string;
+  model: string;
+  gemini_key_configured: boolean;
 }
 
 export interface ChatMessage {
@@ -95,6 +104,42 @@ export interface PersistedAIAnalysisResponse {
   createdAt: string;
 }
 
+function assertValidAnalysisResponse(data: unknown): AnalysisResponse {
+  const candidate = data as AnalysisResponse | null | undefined;
+  if (
+    !candidate ||
+    typeof candidate !== "object" ||
+    !candidate.prediction ||
+    typeof candidate.prediction.problem !== "string" ||
+    !candidate.recommendation ||
+    typeof candidate.recommendation.service !== "string"
+  ) {
+    throw new Error("Invalid AI diagnostic response format received from AI service.");
+  }
+  return candidate;
+}
+
+/**
+ * Checks whether the separate FastAPI AI service is reachable and healthy.
+ */
+export const checkAiHealth = async (): Promise<AiHealthStatus> => {
+  const response = await aiApicall.get<AiHealthStatus>("/health", {
+    timeout: 5000,
+  });
+  if (!response.data || response.data.status !== "ok") {
+    throw new Error("Invalid AI health response received from AI service.");
+  }
+  return response.data;
+};
+
+/**
+ * Fetches supported diagnostic problem taxonomy from the FastAPI AI service.
+ */
+export const getAiCategories = async (): Promise<{ categories: Record<string, string[]> }> => {
+  const response = await aiApicall.get<{ categories: Record<string, string[]> }>("/categories");
+  return response.data;
+};
+
 /**
  * Analyzes uploaded household problem image using Computer Vision & AI Diagnostic Engine.
  */
@@ -110,10 +155,8 @@ export const analyzeProblemImage = async (
   }
   formData.append("mode", mode);
 
-  const response = await apicall.post<AnalysisResponse>("/ai/analyze", formData, {
-    headers: { "Content-Type": "multipart/form-data" },
-  });
-  return response.data;
+  const response = await aiApicall.post<AnalysisResponse>("/analyze", formData);
+  return assertValidAnalysisResponse(response.data);
 };
 
 /**
@@ -129,24 +172,53 @@ export const analyzeWithCnnOnly = async (
     formData.append("description", description.trim());
   }
 
-  const response = await apicall.post<AnalysisResponse>("/ai/cnn/analyze", formData, {
-    headers: { "Content-Type": "multipart/form-data" },
-  });
-  return response.data;
+  const response = await aiApicall.post<AnalysisResponse>("/cnn/analyze", formData);
+  return assertValidAnalysisResponse(response.data);
 };
 
 /**
- * Interactive Clarification Assistant for ambiguous detections.
+ * Direct LangChain multimodal reasoning + contradiction detection endpoint.
+ */
+export const analyzeWithLangchain = async (
+  file: File | Blob,
+  description?: string
+): Promise<AnalysisResponse> => {
+  const formData = new FormData();
+  formData.append("image", file, file instanceof File ? file.name : "problem.jpg");
+  if (description && description.trim()) {
+    formData.append("description", description.trim());
+  }
+
+  const response = await aiApicall.post<AnalysisResponse>("/langchain/analyze", formData);
+  return assertValidAnalysisResponse(response.data);
+};
+
+/**
+ * Interactive Clarification Assistant for follow-up questions.
  */
 export const assistClarification = async (
   payload: ClarificationRequest
 ): Promise<ClarificationResponse> => {
-  const response = await apicall.post<ClarificationResponse>("/ai/assist", payload);
+  const response = await aiApicall.post<ClarificationResponse>("/assist", payload);
+  if (!response.data || typeof response.data.reply_message !== "string") {
+    throw new Error("Invalid AI clarification response format received.");
+  }
   return response.data;
 };
 
 /**
- * Persist AI analysis in booking-service database.
+ * Telemetry stats for hybrid AI tier routing.
+ */
+export const getHybridRoutingStats = async (): Promise<{
+  status: string;
+  routing_metrics: Record<string, unknown>;
+}> => {
+  const response = await aiApicall.get("/routing/stats");
+  return response.data;
+};
+
+/**
+ * Persist AI analysis in booking-service database (through Java API Gateway).
  */
 export const saveAIAnalysis = async (
   payload: PersistAIAnalysisRequest
@@ -156,7 +228,7 @@ export const saveAIAnalysis = async (
 };
 
 /**
- * Fetch customer's past AI diagnostic history.
+ * Fetch customer's past AI diagnostic history (through Java API Gateway).
  */
 export const getCustomerAIAnalyses = async (
   customerId: string
@@ -206,7 +278,7 @@ export interface AICreditUsageSummary {
 export interface ChatMessageRequest {
   message: string;
   conversation_id?: string;
-  context?: Record<string, any>;
+  context?: Record<string, unknown>;
 }
 
 export interface ChatMessageResponse {
@@ -241,6 +313,7 @@ export interface ConversationDetail {
   }[];
 }
 
+// AI Credit management lives in user-service via Java API Gateway
 export const getCreditBalance = async (): Promise<AICreditBalance> => {
   const response = await apicall.get<AICreditBalance>("/ai/credits/balance");
   return response.data;
@@ -256,35 +329,47 @@ export const getCreditUsageSummary = async (): Promise<AICreditUsageSummary> => 
   return response.data;
 };
 
+// AI Conversational Assistant endpoints live in separate FastAPI AI service
 export const sendChatMessage = async (
   request: ChatMessageRequest
 ): Promise<ChatMessageResponse> => {
-  const response = await apicall.post<ChatMessageResponse>("/ai/chat", request);
+  const response = await aiApicall.post<ChatMessageResponse>("/chat", request);
+  if (!response.data || typeof response.data.reply !== "string" || !response.data.conversation_id) {
+    throw new Error("Invalid AI chat response format received.");
+  }
   return response.data;
 };
 
 export const getConversations = async (): Promise<ConversationSummary[]> => {
-  const response = await apicall.get<ConversationSummary[]>("/ai/conversations");
+  const response = await aiApicall.get<ConversationSummary[]>("/conversations");
+  if (!Array.isArray(response.data)) {
+    throw new Error("Invalid AI conversations response format received.");
+  }
   return response.data;
 };
 
 export const getConversation = async (
   conversationId: string
 ): Promise<ConversationDetail> => {
-  const response = await apicall.get<ConversationDetail>(`/ai/conversations/${conversationId}`);
+  const response = await aiApicall.get<ConversationDetail>(`/conversations/${conversationId}`);
+  if (!response.data || !Array.isArray(response.data.messages)) {
+    throw new Error("Invalid AI conversation detail format received.");
+  }
   return response.data;
 };
 
-export const deleteConversation = async (
-  conversationId: string
-): Promise<void> => {
-  await apicall.delete(`/ai/conversations/${conversationId}`);
+export const deleteConversation = async (conversationId: string): Promise<void> => {
+  await aiApicall.delete(`/conversations/${conversationId}`);
 };
 
 export const aiService = {
+  checkAiHealth,
+  getAiCategories,
   analyzeProblemImage,
   analyzeWithCnnOnly,
+  analyzeWithLangchain,
   assistClarification,
+  getHybridRoutingStats,
   saveAIAnalysis,
   getCustomerAIAnalyses,
   linkAnalysisToBooking,
@@ -295,40 +380,4 @@ export const aiService = {
   getConversations,
   getConversation,
   deleteConversation,
-};
-export interface AIAnalysisResult {
-  recommended_service_id: string;
-  recommended_service_name: string;
-  category: string;
-  confidence: number;
-  detected_issues: string[];
-  urgency: "High" | "Normal";
-  inference_engine: string;
-}
-
-export const analyzeMediaAndProblem = async (data: {
-  description?: string;
-  image_base64?: string;
-}): Promise<AIAnalysisResult> => {
-  return {
-    recommended_service_id: "service-pipe-repair",
-    recommended_service_name: "Pipe Repair & Leak Fixing",
-    category: "PLUMBING",
-    confidence: 88,
-    detected_issues: ["pipe_leak"],
-    urgency: "High",
-    inference_engine: "CNN_DIRECT",
-  };
-};
-
-export const classifyProblemText = async (description: string): Promise<AIAnalysisResult> => {
-  return {
-    recommended_service_id: "service-general-repair",
-    recommended_service_name: "General Household Repair",
-    category: "OTHER",
-    confidence: 75,
-    detected_issues: [description.slice(0, 30)],
-    urgency: "Normal",
-    inference_engine: "LANGCHAIN_FALLBACK",
-  };
 };

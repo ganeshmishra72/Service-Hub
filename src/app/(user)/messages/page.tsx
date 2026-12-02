@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { FiCpu, FiMessageSquare, FiSend, FiTrash2, FiPlus } from "react-icons/fi";
+import { FiCpu, FiMessageSquare, FiSend, FiTrash2, FiPlus, FiAlertTriangle, FiRefreshCw } from "react-icons/fi";
 import Layout from "@/components/User/Layout";
 import { AuthGuard } from "@/components/Common/AuthGuard";
 import {
@@ -11,14 +11,18 @@ import {
   useSendChatMessage,
   useDeleteAIConversation,
   useAICreditBalance,
+  useAIHealth,
 } from "@/hooks/AIHooks";
+import { normalizeAiError } from "@/config/AIConfig";
 import toast from "react-hot-toast";
 
 export default function MessagesPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
+  const [chatError, setChatError] = useState<string | null>(null);
 
   const { data: balance } = useAICreditBalance();
+  const aiHealthQuery = useAIHealth();
   const conversationsQuery = useAIConversations();
   const detailQuery = useAIConversation(selectedId || undefined);
   const sendChat = useSendChatMessage();
@@ -31,6 +35,7 @@ export default function MessagesPage() {
     e.preventDefault();
     const text = draft.trim();
     if (!text) return;
+    setChatError(null);
     sendChat.mutate(
       { message: text, conversation_id: selectedId || undefined },
       {
@@ -38,7 +43,11 @@ export default function MessagesPage() {
           setDraft("");
           setSelectedId(res.conversation_id);
         },
-        onError: () => toast.error("Could not send message. Check credits or AI service status."),
+        onError: (err: unknown) => {
+          const msg = normalizeAiError(err).message;
+          setChatError(msg);
+          toast.error(msg);
+        },
       }
     );
   };
@@ -57,6 +66,15 @@ export default function MessagesPage() {
               </p>
             </div>
             <div className="flex items-center gap-3">
+              <span
+                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold border ${
+                  aiHealthQuery.isError
+                    ? "border-rose-200 bg-rose-50 text-rose-700"
+                    : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                }`}
+              >
+                {aiHealthQuery.isError ? "AI Offline" : "AI Online"}
+              </span>
               {balance && (
                 <span className="rounded-full border border-[#E3C56A] bg-[#FBF3DE] px-3 py-1 text-xs font-semibold text-[#96730B]">
                   {balance.remainingCredits} / {balance.totalCredits} AI Credits
@@ -158,6 +176,22 @@ export default function MessagesPage() {
                   ))
                 )}
               </div>
+
+              {(aiHealthQuery.isError || chatError) && (
+                <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                  <span className="flex items-center gap-1.5">
+                    <FiAlertTriangle className="h-4 w-4 shrink-0" />
+                    {chatError || "AI service is currently unreachable. Start the FastAPI AI service or try again."}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => aiHealthQuery.refetch()}
+                    className="inline-flex shrink-0 items-center gap-1 font-semibold underline"
+                  >
+                    <FiRefreshCw className="h-3 w-3" /> Retry
+                  </button>
+                </div>
+              )}
 
               <form onSubmit={handleSend} className="mt-4 flex items-center gap-2 border-t border-neutral-100 pt-3 dark:border-neutral-800">
                 <FiMessageSquare className="h-4 w-4 text-neutral-400" />

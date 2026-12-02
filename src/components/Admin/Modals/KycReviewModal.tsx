@@ -159,17 +159,17 @@ export default function KycReviewModal({
                     <div className="rounded-xl border border-slate-200 bg-white p-3 text-center dark:border-white/10 dark:bg-neutral-800">
                       <FiFileText className="mx-auto h-8 w-8 text-indigo-600 dark:text-indigo-400" />
                       <p className="mt-1 font-semibold text-slate-900 dark:text-white">
-                        Aadhaar Card (Front + Back)
+                        Aadhaar Card
                       </p>
-                      <span className="text-[10px] text-emerald-600">✓ OCR Match 99.4%</span>
+                      <span className="text-[10px] text-slate-500">Private KYC Document</span>
                     </div>
 
                     <div className="rounded-xl border border-slate-200 bg-white p-3 text-center dark:border-white/10 dark:bg-neutral-800">
                       <FiShield className="mx-auto h-8 w-8 text-violet-600 dark:text-violet-400" />
                       <p className="mt-1 font-semibold text-slate-900 dark:text-white">
-                        Trade License / Certificate
+                        PAN Card / Trade License
                       </p>
-                      <span className="text-[10px] text-emerald-600">✓ Verified Issuer</span>
+                      <span className="text-[10px] text-slate-500">Private KYC Document</span>
                     </div>
                   </div>
                 </div>

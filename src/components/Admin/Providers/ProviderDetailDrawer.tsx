@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { ProviderProfileResponse } from "@/types/provider";
 import { useAdminBookings } from "@/hooks/AdminHooks";
+import { useAdminProviderKycSummary } from "@/hooks/KycHooks";
 import { useProviderRating, useProviderReviews } from "@/hooks/ReviewHooks";
 
 interface ProviderDetailDrawerProps {
@@ -33,6 +34,7 @@ export default function ProviderDetailDrawer({
   >("overview");
 
   const bookingsQuery = useAdminBookings();
+  const kycSummaryQuery = useAdminProviderKycSummary(isOpen ? (provider?.id ?? null) : null);
   const ratingQuery = useProviderRating(provider?.id ?? null);
   const reviewsQuery = useProviderReviews(provider?.id ?? null);
 
@@ -206,6 +208,25 @@ export default function ProviderDetailDrawer({
                       On-time arrival and acceptance rates are not tracked by the backend and are
                       intentionally not shown.
                     </p>
+                    <div className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-white p-3 dark:border-white/10 dark:bg-neutral-800/40">
+                      <div>
+                        <p className="font-semibold text-slate-900 dark:text-white">
+                          KYC Documents ({kycSummaryQuery.data?.uploadedCount ?? 0})
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          {kycSummaryQuery.data
+                            ? `${kycSummaryQuery.data.verifiedCount} verified · ${kycSummaryQuery.data.pendingCount} pending · ${kycSummaryQuery.data.rejectedCount} rejected`
+                            : "Inspect documents in KYC Verification Desk"}
+                        </p>
+                      </div>
+                      <Link
+                        href="/admin/verification"
+                        onClick={onClose}
+                        className="rounded-lg bg-indigo-600 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-indigo-700"
+                      >
+                        Review KYC
+                      </Link>
+                    </div>
                   </div>
                 )}
 

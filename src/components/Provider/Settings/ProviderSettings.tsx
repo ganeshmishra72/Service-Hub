@@ -2,6 +2,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import { motion, AnimatePresence } from "motion/react";
 import { useTheme } from "next-themes";
 import toast from "react-hot-toast";
@@ -439,10 +440,26 @@ export default function ProviderSettings() {
                     Personal identity details and public marketplace credentials
                   </p>
                 </div>
-                <Badge className="bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300">
-                  <FiCheck className="mr-1 h-3 w-3" />
-                  KYC Verified
-                </Badge>
+                <div className="flex items-center gap-2">
+                  <Badge
+                    className={
+                      profileQuery.data?.verificationStatus === "VERIFIED"
+                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
+                        : profileQuery.data?.verificationStatus === "REJECTED"
+                        ? "bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300"
+                        : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+                    }
+                  >
+                    <FiShield className="mr-1 h-3 w-3" />
+                    KYC {profileQuery.data?.verificationStatus || "PENDING"}
+                  </Badge>
+                  <Link
+                    href="/provider/verification"
+                    className="rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300"
+                  >
+                    Manage KYC
+                  </Link>
+                </div>
               </div>
 
               {/* Avatar Photo Section */}

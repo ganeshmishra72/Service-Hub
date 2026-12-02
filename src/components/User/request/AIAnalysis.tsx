@@ -3,12 +3,13 @@
 import React, { useEffect, useState, useRef, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'motion/react';
-import { FiArrowLeft, FiImage, FiSearch, FiTool, FiZap, FiCheckCircle, FiGrid } from 'react-icons/fi';
+import { FiArrowLeft, FiImage, FiSearch, FiTool, FiZap, FiCheckCircle, FiGrid, FiAlertTriangle, FiRefreshCw } from 'react-icons/fi';
 import { FaSpinner } from 'react-icons/fa';
 import { readFunnelParams, withFunnelParams } from '@/lib/funnel-params';
 import { useAnalyzeProblemImage, useSaveAIAnalysis } from '@/hooks/AIHooks';
 import { restorePendingProblemImage } from '@/lib/problemImageStore';
 import { AnalysisResponse } from '@/service/AIService';
+import { normalizeAiError } from '@/config/AIConfig';
 
 const analysisSteps = [
   { id: 1, label: 'Analyzing uploaded image with Computer Vision', icon: FiImage },
@@ -83,78 +84,81 @@ function AIAnalysisContent() {
   }, []);
 
   // Run AI analysis
+  const runAnalysis = React.useCallback(async () => {
+    setAnalysisError(null);
+    setAnalysisResult(null);
+    setCurrentStep(0);
+
+    try {
+      let imageFile = await restorePendingProblemImage();
+      if (!imageFile) {
+        imageFile = await createFallbackImageBlob();
+      }
+
+      const result = await analyzeMutation.mutateAsync({
+        file: imageFile,
+        description: funnel.description || 'Household service repair inspection',
+        mode: 'hybrid',
+      });
+
+      setAnalysisResult(result);
+
+      // Save AI Analysis in booking-service database
+      try {
+        const pred = result.prediction;
+        const rec = result.recommendation;
+        const saved = await saveAnalysisMutation.mutateAsync({
+          customerId: 'current',
+          recommendedServiceId: rec.service_id || (funnel.service && funnel.service.length > 20 ? funnel.service : undefined),
+          recommendedServiceName: rec.service_name,
+          recommendedCategoryId: rec.category_id,
+          recommendedCategoryName: rec.category_name,
+          predictedProblem: pred.problem,
+          predictedClass: pred.category,
+          confidence: pred.confidence,
+          severity: rec.severity || rec.urgency || 'MEDIUM',
+          explanation: result.explanation,
+          modelVersion: 'v1-mobilenetv2',
+          processingStatus: 'COMPLETED',
+        });
+        if (saved && saved.id) {
+          setSavedAnalysisId(saved.id);
+        }
+      } catch (saveErr) {
+        console.warn('Could not persist AI analysis record to booking-service:', saveErr);
+      }
+    } catch (err: unknown) {
+      const normalized = normalizeAiError(err);
+      setAnalysisError(normalized.message);
+    }
+  }, [funnel.description, funnel.service]);
+
   useEffect(() => {
     if (analysisStarted.current) return;
     analysisStarted.current = true;
+    runAnalysis();
+  }, [runAnalysis]);
 
-    async function executeAnalysis() {
-      try {
-        let imageFile = await restorePendingProblemImage();
-        if (!imageFile) {
-          imageFile = await createFallbackImageBlob();
-        }
-
-        const result = await analyzeMutation.mutateAsync({
-          file: imageFile,
-          description: funnel.description || 'Household service repair inspection',
-          mode: 'hybrid',
-        });
-
-        setAnalysisResult(result);
-
-        // Save AI Analysis in booking-service database
-        try {
-          const pred = result.prediction;
-          const rec = result.recommendation;
-          const saved = await saveAnalysisMutation.mutateAsync({
-            customerId: 'current',
-            recommendedServiceId: rec.service_id || (funnel.service && funnel.service.length > 20 ? funnel.service : undefined),
-            recommendedServiceName: rec.service_name,
-            recommendedCategoryId: rec.category_id,
-            recommendedCategoryName: rec.category_name,
-            predictedProblem: pred.problem,
-            predictedClass: pred.category,
-            confidence: pred.confidence,
-            severity: rec.severity || rec.urgency || 'MEDIUM',
-            explanation: result.explanation,
-            modelVersion: 'v1-mobilenetv2',
-            processingStatus: 'COMPLETED',
-          });
-          if (saved && saved.id) {
-            setSavedAnalysisId(saved.id);
-          }
-        } catch (saveErr) {
-          console.warn('Could not persist AI analysis record to booking-service:', saveErr);
-        }
-      } catch (err: any) {
-        console.warn('AI Analysis failed, applying resilient fallback:', err);
-        setAnalysisError(err?.message || 'AI service temporarily unavailable');
-      }
-    }
-
-    executeAnalysis();
-  }, [funnel.description, funnel.service]);
-
-  // Navigate when analysis completes and steps finish
+  // Navigate ONLY when a real AI analysis result succeeds
   useEffect(() => {
-    if (!analysisResult && !analysisError) return;
+    if (!analysisResult || analysisError) return;
 
     const timer = setTimeout(() => {
       setCurrentStep(analysisSteps.length); // mark all done
 
-      const pred = analysisResult?.prediction;
-      const rec = analysisResult?.recommendation;
+      const pred = analysisResult.prediction;
+      const rec = analysisResult.recommendation;
 
       const confidenceVal = pred?.confidence
         ? Math.round(pred.confidence * 100).toString()
-        : '88';
+        : '';
 
       const resolvedServiceId = rec?.service_id || funnel.service || '';
-      const resolvedServiceName = rec?.service_name || funnel.aiServiceName || 'Household Repair Service';
-      const resolvedProblem = pred?.problem || 'General Diagnostic';
+      const resolvedServiceName = rec?.service_name || rec?.service || funnel.aiServiceName || '';
+      const resolvedProblem = pred?.problem || '';
       const resolvedSeverity = rec?.severity || rec?.urgency || 'MEDIUM';
-      const resolvedExplanation = analysisResult?.explanation || 'Diagnostic completed via Service HUB AI Engine.';
-      const resolvedFollowUp = analysisResult?.follow_up_question || '';
+      const resolvedExplanation = analysisResult.explanation || '';
+      const resolvedFollowUp = analysisResult.follow_up_question || '';
 
       const updatedParams = withFunnelParams('/request/ai-result', funnel, {
         service: resolvedServiceId,
@@ -165,11 +169,12 @@ function AIAnalysisContent() {
         severity: resolvedSeverity,
         explanation: resolvedExplanation,
         followUpQuestion: resolvedFollowUp,
+        ...(analysisResult.request_id ? { aiRequestId: analysisResult.request_id } : {}),
         ...(savedAnalysisId ? { aiAnalysisId: savedAnalysisId } : {}),
       });
 
       router.push(updatedParams);
-    }, 3800);
+    }, 1800);
 
     return () => clearTimeout(timer);
   }, [analysisResult, analysisError, funnel, router, savedAnalysisId]);
@@ -241,43 +246,71 @@ function AIAnalysisContent() {
           />
         </div>
 
-        {/* Steps */}
-        <div className="w-full space-y-3 mb-6">
-          <AnimatePresence>
-            {analysisSteps.map((step, index) => {
-              if (index > currentStep) return null;
+        {/* Error state when AI Service is unavailable / timed out */}
+        {analysisError ? (
+          <div className="w-full rounded-2xl border border-rose-500/40 bg-rose-950/40 p-5 text-center space-y-4">
+            <FiAlertTriangle className="mx-auto text-rose-400" size={32} />
+            <div>
+              <h2 className="text-base font-bold text-white">AI Diagnostic Unavailable</h2>
+              <p className="mt-1 text-xs text-rose-200 leading-relaxed">{analysisError}</p>
+            </div>
+            <div className="flex flex-col gap-2.5 sm:flex-row">
+              <button
+                type="button"
+                onClick={runAnalysis}
+                className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#E3C56A] px-4 py-2.5 text-xs font-bold text-neutral-950 hover:brightness-105"
+              >
+                <FiRefreshCw size={14} />
+                Retry AI Analysis
+              </button>
+              <button
+                type="button"
+                onClick={() => router.push(withFunnelParams('/request/confirm-problem', funnel))}
+                className="flex-1 rounded-xl border border-white/20 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/10"
+              >
+                Continue Without AI
+              </button>
+            </div>
+          </div>
+        ) : (
+          /* Steps */
+          <div className="w-full space-y-3 mb-6">
+            <AnimatePresence>
+              {analysisSteps.map((step, index) => {
+                if (index > currentStep) return null;
 
-              const isComplete = index < currentStep;
-              const isActive = index === currentStep;
+                const isComplete = index < currentStep;
+                const isActive = index === currentStep;
 
-              return (
-                <motion.div
-                  key={step.id}
-                  initial={{ opacity: 0, y: 15 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className={`flex items-center p-3.5 rounded-xl bg-white/5 border transition-colors ${
-                    isActive ? 'border-[#E3C56A]/60 shadow-[0_0_10px_rgba(227,197,106,0.15)]' : 'border-white/10'
-                  }`}
-                >
-                  <div className="mr-3.5 flex-shrink-0">
-                    {isComplete ? (
-                      <FiCheckCircle className="text-emerald-400" size={22} />
-                    ) : isActive ? (
-                      <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: 'linear' }}>
-                        <FaSpinner className="text-[#E3C56A]" size={20} />
-                      </motion.div>
-                    ) : (
-                      <step.icon className="text-white/40" size={20} />
-                    )}
-                  </div>
-                  <span className={`text-sm font-medium ${isActive || isComplete ? 'text-white' : 'text-neutral-400'}`}>
-                    {step.label}
-                  </span>
-                </motion.div>
-              );
-            })}
-          </AnimatePresence>
-        </div>
+                return (
+                  <motion.div
+                    key={step.id}
+                    initial={{ opacity: 0, y: 15 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className={`flex items-center p-3.5 rounded-xl bg-white/5 border transition-colors ${
+                      isActive ? 'border-[#E3C56A]/60 shadow-[0_0_10px_rgba(227,197,106,0.15)]' : 'border-white/10'
+                    }`}
+                  >
+                    <div className="mr-3.5 flex-shrink-0">
+                      {isComplete ? (
+                        <FiCheckCircle className="text-emerald-400" size={22} />
+                      ) : isActive ? (
+                        <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 1, ease: 'linear' }}>
+                          <FaSpinner className="text-[#E3C56A]" size={20} />
+                        </motion.div>
+                      ) : (
+                        <step.icon className="text-white/40" size={20} />
+                      )}
+                    </div>
+                    <span className={`text-sm font-medium ${isActive || isComplete ? 'text-white' : 'text-neutral-400'}`}>
+                      {step.label}
+                    </span>
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
+          </div>
+        )}
 
         {/* Powered by AI Badge */}
         <div className="mt-auto pt-6 pb-2 text-xs font-semibold text-neutral-400 tracking-widest uppercase flex items-center gap-2">

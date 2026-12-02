@@ -16,6 +16,7 @@ import {
   FiMapPin,
   FiMoon,
   FiPower,
+  FiShield,
   FiStar,
   FiSun,
   FiSunrise,
@@ -30,6 +31,7 @@ import { Card } from "@/components/ui/card";
 import ProviderLayout from "./Layout";
 import { useAcceptBooking, useProviderBookings, useRejectBooking } from "@/hooks/BookingHooks";
 import { useMyProviderProfile } from "@/hooks/ProviderHooks";
+import { useProviderKycSummary } from "@/hooks/KycHooks";
 import {
   useProviderMatchingAvailability,
   useUpdateProviderMatchingAvailability,
@@ -82,6 +84,7 @@ export default function ProviderDashboard({
 }: ProviderDashboardProps) {
   const bookingsQuery = useProviderBookings();
   const profileQuery = useMyProviderProfile();
+  const kycSummaryQuery = useProviderKycSummary();
   const availabilityQuery = useProviderMatchingAvailability();
   const availabilityMutation = useUpdateProviderMatchingAvailability();
   const acceptMutation = useAcceptBooking();
@@ -296,6 +299,62 @@ export default function ProviderDashboard({
             </span>
           </motion.button>
         </div>
+      </motion.section>
+
+      {/* Live KYC Verification Summary */}
+      <motion.section variants={itemVariants}>
+        <Card className="border-slate-200/70 bg-white/85 p-5 shadow-md backdrop-blur-xl dark:border-white/10 dark:bg-neutral-900/75">
+          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-indigo-100 text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-400">
+                <FiShield className="h-5 w-5" />
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+                    KYC &amp; Identity Verification
+                  </h2>
+                  <Badge
+                    className={
+                      (kycSummaryQuery.data?.verificationStatus || profile?.verificationStatus) === "VERIFIED"
+                        ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-300"
+                        : (kycSummaryQuery.data?.verificationStatus || profile?.verificationStatus) === "REJECTED"
+                        ? "bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300"
+                        : "bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-300"
+                    }
+                  >
+                    {kycSummaryQuery.data?.verificationStatus || profile?.verificationStatus || "PENDING"}
+                  </Badge>
+                </div>
+                <p className="mt-1 text-xs text-slate-500 dark:text-neutral-400">
+                  {kycSummaryQuery.isLoading
+                    ? "Loading KYC verification summary..."
+                    : kycSummaryQuery.data
+                    ? `${kycSummaryQuery.data.uploadedCount} uploaded · ${kycSummaryQuery.data.verifiedCount} verified · ${kycSummaryQuery.data.pendingCount} pending · ${kycSummaryQuery.data.rejectedCount} rejected${
+                        kycSummaryQuery.data.missingRequiredDocuments.length > 0
+                          ? ` · Missing: ${kycSummaryQuery.data.missingRequiredDocuments.join(", ")}`
+                          : ""
+                      }`
+                    : "Upload Aadhaar & PAN documents to complete partner KYC verification."}
+                </p>
+                {kycSummaryQuery.data?.documents
+                  .filter((d) => d.status === "REJECTED" && d.reviewNotes)
+                  .map((d) => (
+                    <p key={d.id} className="mt-1 text-xs font-medium text-rose-600 dark:text-rose-400">
+                      {d.documentLabel}: {d.reviewNotes}
+                    </p>
+                  ))}
+              </div>
+            </div>
+            <Link
+              href="/provider/verification"
+              className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-semibold text-white shadow hover:bg-indigo-700"
+            >
+              Manage KYC Documents
+              <FiArrowRight className="h-4 w-4" />
+            </Link>
+          </div>
+        </Card>
       </motion.section>
 
       {/* Stats */}

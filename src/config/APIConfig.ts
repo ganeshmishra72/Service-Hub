@@ -50,7 +50,7 @@ const AUTH_FREE_BROWSER_PREFIXES = [
     "/services",
 ];
 
-const redirectToLoginSafely = () => {
+export const redirectToLoginSafely = () => {
     if (typeof window === "undefined") return;
     const path = window.location.pathname || "/";
     if (path === "/" || AUTH_FREE_BROWSER_PREFIXES.some((p) => path.startsWith(p))) {
@@ -83,7 +83,7 @@ const doRefresh = async (): Promise<string> => {
     return response.accessToken;
 };
 
-const getOrRunRefresh = () => {
+export const getOrRunRefresh = () => {
     if (!refreshPromise) {
         refreshPromise = doRefresh().finally(() => {
             refreshPromise = null;

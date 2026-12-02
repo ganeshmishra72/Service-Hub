@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apicall from '@/config/APIConfig';
+import { useHasValidAuthSession } from '@/lib/auth-session';
 
 export interface City {
   id: string;
@@ -22,23 +23,26 @@ export interface Zone {
 }
 
 export const useAdminCities = () => {
+  const hasValidSession = useHasValidAuthSession();
   return useQuery({
     queryKey: ['admin-cities'],
     queryFn: async () => {
       const res = await apicall.get<City[]>('/admin/locations/cities');
       return res.data;
     },
+    enabled: hasValidSession,
   });
 };
 
 export const useAdminZones = (cityId: string) => {
+  const hasValidSession = useHasValidAuthSession();
   return useQuery({
     queryKey: ['admin-zones', cityId],
     queryFn: async () => {
       const res = await apicall.get<Zone[]>("/admin/locations/cities/" + cityId + "/zones");
       return res.data;
     },
-    enabled: cityId !== 'all',
+    enabled: hasValidSession && cityId !== 'all',
   });
 };
 

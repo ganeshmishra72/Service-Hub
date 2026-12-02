@@ -13,6 +13,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { OpenStreetMap } from "@/components/Map/OpenStreetMap";
 import ProviderLayout from "./Layout";
 
 export interface CustomerLocation {
@@ -93,73 +94,22 @@ export default function ProviderLocationCard({
             label: location.address,
           })
         ) : (
-          <div
-            role="img"
-            aria-label="Map preview placeholder showing the customer's approximate location. This is not a live map."
-            className="relative h-full w-full bg-gradient-to-br from-sky-50 via-slate-50 to-indigo-50 dark:from-neutral-900 dark:via-neutral-900 dark:to-indigo-950/40"
-          >
-            {/* Grid */}
-            <div
-              aria-hidden
-              className="absolute inset-0 opacity-70 [background-image:linear-gradient(to_right,rgba(100,116,139,0.15)_1px,transparent_1px),linear-gradient(to_bottom,rgba(100,116,139,0.15)_1px,transparent_1px)] [background-size:32px_32px]"
-            />
-            {/* Roads */}
-            <div
-              aria-hidden
-              className="absolute -left-10 top-[58%] h-3 w-[120%] -rotate-6 rounded-full bg-white/90 shadow-sm dark:bg-white/10"
-            />
-            <div
-              aria-hidden
-              className="absolute left-[44%] top-[-10%] h-[130%] w-3 rotate-12 rounded-full bg-white/90 shadow-sm dark:bg-white/10"
-            />
-            {/* Route preview */}
-            <svg
-              aria-hidden
-              className="absolute inset-0 h-full w-full"
-              preserveAspectRatio="none"
-            >
-              <line
-                x1="18%"
-                y1="80%"
-                x2="72%"
-                y2="40%"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeDasharray="2 9"
-                className="stroke-indigo-500"
-              />
-            </svg>
-            {/* Provider position */}
-            <span
-              aria-hidden
-              className="absolute left-[18%] top-[80%] flex h-4 w-4 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-white shadow ring-4 ring-indigo-500/30"
-            >
-              <span className="h-2 w-2 rounded-full bg-indigo-600" />
-            </span>
-            {/* Customer pin */}
-            <span
-              aria-hidden
-              className="absolute left-[72%] top-[40%] -translate-x-1/2 -translate-y-1/2"
-            >
-              <motion.span
-                className="absolute inset-0 rounded-full bg-rose-500/30"
-                animate={{ scale: [1, 2.2], opacity: [0.6, 0] }}
-                transition={{ repeat: Infinity, duration: 2, ease: "easeOut" }}
-              />
-              <span className="relative flex h-11 w-11 items-center justify-center rounded-full bg-rose-500 text-white shadow-lg shadow-rose-500/40">
-                <FiMapPin className="h-5 w-5" />
-              </span>
-            </span>
-
-            {/* Honest labelling */}
-            <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-white/90 px-3 py-1.5 text-xs font-medium text-slate-600 shadow-sm backdrop-blur dark:bg-neutral-900/80 dark:text-neutral-300">
-              <FiInfo className="h-3.5 w-3.5" />
-              Map preview placeholder. Live map not connected.
-            </div>
-            <div className="absolute bottom-3 right-3 rounded-full bg-slate-900/80 px-3 py-1.5 text-xs font-medium text-white">
-              {location.distance}
-            </div>
-          </div>
+          <OpenStreetMap
+            centerLat={location.coordinates.lat}
+            centerLng={location.coordinates.lng}
+            zoom={14}
+            markers={[
+              {
+                id: "provider-live-location",
+                lat: location.coordinates.lat,
+                lng: location.coordinates.lng,
+                title: location.address,
+                subtitle: location.landmark || location.distance,
+                isCustomer: false,
+              },
+            ]}
+            className="h-full w-full"
+          />
         )}
       </div>
 

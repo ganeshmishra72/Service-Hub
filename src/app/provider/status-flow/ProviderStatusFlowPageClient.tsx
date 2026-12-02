@@ -165,8 +165,8 @@ export default function ProviderStatusFlowPageClient() {
 
       {demoMode === "success" && (
         <SuccessState
-          title="Job #JOB-8942 Marked as Completed!"
-          description="Customer Vikram Malhotra has signed off. Invoice #INV-8941 has been generated and ₹1,850 credited to your wallet."
+          title="Job Marked as Completed"
+          description="Job completion recorded. Customer invoice and net provider earnings (85% after 15% platform commission) update once payment is verified."
           actionLabel="Back to Active Job Flow"
           onAction={() => setDemoMode("content")}
         />

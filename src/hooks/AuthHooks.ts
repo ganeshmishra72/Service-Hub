@@ -33,6 +33,7 @@ const useLogin = () => {
 
             const loginResponse = response.data;
             const decoded = jwtDecode<JwtPayload>(loginResponse.accessToken);
+            getQueryClient().clear();
 
             loginData({
                 accessToken: loginResponse.accessToken,
@@ -83,6 +84,7 @@ export const useGoogleLogin = () => {
 
         onSuccess: (response) => {
             const loginResponse = response.data;
+            getQueryClient().clear();
             loginData({
                 accessToken: loginResponse.accessToken,
                 refreshToken: loginResponse.refreshToken,

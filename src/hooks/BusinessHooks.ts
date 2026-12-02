@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apicall from '@/config/APIConfig';
+import { useHasValidAuthSession } from '@/lib/auth-session';
 
 export interface ProviderSkill {
   id: string;
@@ -28,12 +29,14 @@ export interface ProviderHoliday {
 }
 
 export const useProviderSkills = () => {
+  const hasValidSession = useHasValidAuthSession();
   return useQuery({
     queryKey: ['provider-skills', 'me'],
     queryFn: async () => {
       const res = await apicall.get<ProviderSkill[]>('/providers/me/business/skills');
       return res.data;
     },
+    enabled: hasValidSession,
   });
 };
 
@@ -54,12 +57,14 @@ export const useRemoveProviderSkill = () => {
 };
 
 export const useProviderPricing = () => {
+  const hasValidSession = useHasValidAuthSession();
   return useQuery({
     queryKey: ['provider-pricing', 'me'],
     queryFn: async () => {
       const res = await apicall.get<ProviderPricing[]>('/providers/me/business/pricing');
       return res.data;
     },
+    enabled: hasValidSession,
   });
 };
 
@@ -80,12 +85,14 @@ export const useRemoveProviderPricing = () => {
 };
 
 export const useProviderHolidays = () => {
+  const hasValidSession = useHasValidAuthSession();
   return useQuery({
     queryKey: ['provider-holidays', 'me'],
     queryFn: async () => {
       const res = await apicall.get<ProviderHoliday[]>('/providers/me/business/holidays');
       return res.data;
     },
+    enabled: hasValidSession,
   });
 };
 
@@ -114,12 +121,14 @@ export interface ProviderCoverage {
 }
 
 export const useProviderCoverage = () => {
+  const hasValidSession = useHasValidAuthSession();
   return useQuery({
     queryKey: ['provider-coverage', 'me'],
     queryFn: async () => {
       const res = await apicall.get<ProviderCoverage[]>('/providers/me/coverage');
       return res.data;
     },
+    enabled: hasValidSession,
   });
 };
 

@@ -26,6 +26,7 @@ import AuthLayout from "./Layout";
  
 import { useRouter } from "next/navigation";
 import { useLogin, useGoogleLogin } from "@/hooks/AuthHooks";
+import { normalizeRole } from "@/lib/auth-session";
  
 
 interface LoginFormValues {
@@ -33,6 +34,20 @@ interface LoginFormValues {
   password: string;
   remember: boolean;
 }
+
+const getSafeRedirectUrl = (role?: string | null): string => {
+  if (typeof window !== "undefined") {
+    const params = new URLSearchParams(window.location.search);
+    const redirect = params.get("redirect");
+    if (redirect && redirect.startsWith("/") && !redirect.startsWith("//") && !redirect.startsWith("/login")) {
+      return redirect;
+    }
+  }
+  const normalized = normalizeRole(role);
+  if (normalized === "ADMIN") return "/admin/dashboard";
+  if (normalized === "PROVIDER") return "/provider";
+  return "/home";
+};
 
 const LoginForm = () => {
   const [showPassword, setShowPassword] = React.useState(false);
@@ -53,14 +68,7 @@ const LoginForm = () => {
       },
       {
         onSuccess: (data) => {
-          const role = data?.data?.role || "CUSTOMER";
-          if (role === "ADMIN") {
-            router.replace("/admin/dashboard");
-          } else if (role === "PROVIDER") {
-            router.replace("/provider");
-          } else {
-            router.replace("/home");
-          }
+          router.replace(getSafeRedirectUrl(data?.data?.role || "CUSTOMER"));
         },
       }
     );
@@ -83,14 +91,7 @@ const LoginForm = () => {
         },
         {
           onSuccess: (data) => {
-            const role = data?.data?.role || "CUSTOMER";
-            if (role === "ADMIN") {
-              router.replace("/admin/dashboard");
-            } else if (role === "PROVIDER") {
-              router.replace("/provider");
-            } else {
-              router.replace("/home");
-            }
+            router.replace(getSafeRedirectUrl(data?.data?.role || "CUSTOMER"));
           },
         }
       );
@@ -123,7 +124,7 @@ const LoginForm = () => {
       supportingText="Vaultly gives your team a single, encrypted place to store, share and rotate passwords — without the spreadsheet."
       footerPrompt="New to Service HUB?"
       footerLinkLabel="Create an account"
-      footerLinkHref="/register"
+      footerLinkHref="/signup"
     >
  
 

@@ -46,6 +46,9 @@ export type AuthService = {
 
     expiresIn: string | null;
     isAuthenticated: boolean;
+    hasHydrated: boolean;
+
+    setHasHydrated: (hydrated: boolean) => void;
 
     loginData: (loginData: LoginResponseData) => void;
 

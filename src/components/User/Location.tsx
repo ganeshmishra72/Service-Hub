@@ -19,6 +19,12 @@ import {
   FiLoader,
 } from "react-icons/fi";
 import { useMyAddresses } from "@/hooks/AddressHooks";
+import { AuthGuard } from "@/components/Common/AuthGuard";
+import {
+  detectCurrentPosition,
+  GeolocationDetectionError,
+  reverseGeocodeCoordinates,
+} from "@/lib/geolocation";
 import type { AddressResponse } from "@/types/address";
 
 // ==================================================
@@ -56,6 +62,7 @@ export default function LocationSelectionPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [locating, setLocating] = useState(false);
   const [detectedLocation, setDetectedLocation] = useState<string | null>(null);
+  const [permissionMessage, setPermissionMessage] = useState<string | null>(null);
 
   const addressesQuery = useMyAddresses();
   const savedAddresses = useMemo(() => addressesQuery.data ?? [], [addressesQuery.data]);
@@ -69,26 +76,30 @@ export default function LocationSelectionPage() {
     return savedAddresses.filter((a) => formatAddress(a).toLowerCase().includes(q));
   }, [query, isSearching, savedAddresses]);
 
-  function handleUseCurrentLocation() {
-    if (!("geolocation" in navigator)) {
-      toast.error("Geolocation is not supported by this browser");
-      return;
-    }
+  async function handleUseCurrentLocation() {
+    setPermissionMessage(null);
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocating(false);
-        setDetectedLocation(
-          `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`
-        );
-        setSelectedId("current");
-      },
-      () => {
-        setLocating(false);
-        toast.error("Could not detect location. Check location permissions.");
-      },
-      { timeout: 15000 }
-    );
+    try {
+      const pos = await detectCurrentPosition();
+      const reverse = await reverseGeocodeCoordinates(pos.latitude, pos.longitude);
+      setDetectedLocation(
+        reverse?.displayName ||
+          `${pos.latitude.toFixed(5)}, ${pos.longitude.toFixed(5)}${
+            pos.accuracyMeters ? ` (±${pos.accuracyMeters}m)` : ""
+          }`
+      );
+      setSelectedId("current");
+      toast.success(reverse?.city ? `Detected location: ${reverse.city}` : "GPS location detected");
+    } catch (err) {
+      const msg =
+        err instanceof GeolocationDetectionError
+          ? err.message
+          : "Could not detect location. Please select a saved address or add one manually.";
+      setPermissionMessage(msg);
+      toast.error(msg);
+    } finally {
+      setLocating(false);
+    }
   }
 
   function handleSelectResult(result: AddressResponse) {
@@ -100,6 +111,7 @@ export default function LocationSelectionPage() {
   const canConfirm = selectedId !== null && selectedId !== "";
 
   return (
+    <AuthGuard allowedRoles={["CUSTOMER", "ADMIN", "PROVIDER"]}>
     <div className="mx-auto flex min-h-[calc(100vh-4rem)] w-full max-w-xl flex-col px-4 py-6 sm:px-6">
       {/* Header */}
       <motion.div
@@ -228,6 +240,14 @@ export default function LocationSelectionPage() {
                   <FiCheck className="ml-auto h-5 w-5 flex-none text-[#96730B] dark:text-[#E3B341]" />
                 )}
               </button>
+              {permissionMessage && (
+                <div className="mt-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200">
+                  {permissionMessage}{" "}
+                  <Link href="/request/select-address" className="font-semibold underline">
+                    Enter address manually
+                  </Link>
+                </div>
+              )}
             </motion.div>
 
             {/* Saved addresses (live) */}
@@ -320,5 +340,6 @@ export default function LocationSelectionPage() {
         </p>
       </div>
     </div>
+    </AuthGuard>
   );
 }

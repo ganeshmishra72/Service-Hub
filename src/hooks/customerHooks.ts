@@ -5,7 +5,7 @@ import {
     updateMyProfile,
     uploadProfileImage,
 } from "@/service/CustomerService";
-import { useAuthStore } from "@/store/AuthStore";
+import { useHasValidAuthSession } from "@/lib/auth-session";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import toast from "react-hot-toast";
@@ -25,21 +25,23 @@ const errorMessage = (error: unknown, fallback: string) => {
 
 // READ
 export function useMyProfile() {
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: PROFILE_KEY,
         queryFn: getMyProfile,
+        enabled: hasValidSession,
         retry: false,
     });
 }
 
 export const useAllCustomerProfiles = () => {
-    const token = useAuthStore((state) => state.accessToken);
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: ["customerProfiles"],
         queryFn: getAllProfiles,
-        enabled: !!token,
+        enabled: hasValidSession,
         retry: 1,
-        refetchOnWindowFocus: true,
+        refetchOnWindowFocus: false,
     });
 };
 

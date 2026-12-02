@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useAuthStore } from "@/store/AuthStore";
+import { useHasValidAuthSession } from "@/lib/auth-session";
 import {
     createServicePricing,
     getAdminBookingById,
@@ -18,22 +18,22 @@ import {
 const ADMIN_KEY = "admin";
 
 export const useAdminBookings = () => {
-    const token = useAuthStore((state) => state.accessToken);
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: [ADMIN_KEY, "bookings"],
         queryFn: getAllBookingsAdmin,
-        enabled: !!token,
+        enabled: hasValidSession,
         retry: 1,
-        refetchInterval: 30_000,
+        refetchInterval: hasValidSession ? 30_000 : false,
     });
 };
 
 export const useAdminBooking = (id: string | null) => {
-    const token = useAuthStore((state) => state.accessToken);
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: [ADMIN_KEY, "bookings", id],
         queryFn: () => getAdminBookingById(id as string),
-        enabled: !!token && !!id,
+        enabled: hasValidSession && !!id,
         retry: 1,
     });
 };
@@ -56,11 +56,11 @@ export const useUpdateProviderVerification = () => {
 };
 
 export const useReviewReports = (status: ReportStatus = "PENDING") => {
-    const token = useAuthStore((state) => state.accessToken);
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: [ADMIN_KEY, "review-reports", status],
         queryFn: () => getReviewReports(status),
-        enabled: !!token,
+        enabled: hasValidSession,
         retry: 1,
     });
 };
@@ -98,11 +98,11 @@ export const useResolveReviewReport = () => {
 };
 
 export const useServicePricing = (serviceId: string | null) => {
-    const token = useAuthStore((state) => state.accessToken);
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: [ADMIN_KEY, "pricing", serviceId],
         queryFn: () => getServicePricing(serviceId as string),
-        enabled: !!token && !!serviceId,
+        enabled: hasValidSession && !!serviceId,
         retry: 1,
     });
 };

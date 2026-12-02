@@ -24,6 +24,12 @@ import {
   useMyAddresses,
   useSetDefaultAddress,
 } from "@/hooks/AddressHooks";
+import {
+  detectCurrentPosition,
+  GeolocationDetectionError,
+  reverseGeocodeCoordinates,
+} from "@/lib/geolocation";
+import { OpenStreetMap } from "@/components/Map/OpenStreetMap";
 import type { AddressRequest, AddressResponse, AddressType } from "@/types/address";
 
 const containerVariants = {
@@ -81,7 +87,8 @@ function SelectAddressContent() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detecting, setDetecting] = useState(false);
-  const [detected, setDetected] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [detected, setDetected] = useState<{ latitude: number; longitude: number; accuracyMeters?: number | null; areaLabel?: string } | null>(null);
+  const [locationPermissionMsg, setLocationPermissionMsg] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState<AddressRequest>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
@@ -99,26 +106,44 @@ function SelectAddressContent() {
     router.back();
   };
 
-  const handleDetectLocation = () => {
-    if (!("geolocation" in navigator)) {
-      toast.error("Geolocation is not supported by this browser");
-      return;
-    }
+  const handleDetectLocation = async () => {
+    setLocationPermissionMsg(null);
     setDetecting(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setDetecting(false);
-        const coords = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
-        setDetected(coords);
-        setForm((f) => ({ ...f, latitude: coords.latitude, longitude: coords.longitude }));
-        toast.success("Location detected — coordinates attached to the new-address form");
-      },
-      () => {
-        setDetecting(false);
-        toast.error("Could not detect location. Check location permissions.");
-      },
-      { timeout: 15000 }
-    );
+    try {
+      const pos = await detectCurrentPosition();
+      const reverse = await reverseGeocodeCoordinates(pos.latitude, pos.longitude);
+      setDetected({
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+        accuracyMeters: pos.accuracyMeters,
+        areaLabel: reverse?.displayName,
+      });
+      setShowForm(true);
+      setForm((f) => ({
+        ...f,
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+        addressLine1: f.addressLine1 || reverse?.addressLine1 || "",
+        city: f.city || reverse?.city || "",
+        state: f.state || reverse?.state || "",
+        pincode: f.pincode || reverse?.pincode || "",
+      }));
+      toast.success(
+        reverse?.city
+          ? `Detected ${reverse.city} — review & save address`
+          : "GPS coordinates captured — review & save address"
+      );
+    } catch (err) {
+      const msg =
+        err instanceof GeolocationDetectionError
+          ? err.message
+          : "Could not detect location. Enter your address manually below.";
+      setLocationPermissionMsg(msg);
+      setShowForm(true);
+      toast.error(msg);
+    } finally {
+      setDetecting(false);
+    }
   };
 
   const validateForm = (f: AddressRequest): string | null => {
@@ -193,27 +218,51 @@ function SelectAddressContent() {
             </span>
           </motion.button>
 
-          {/* Map Preview Area */}
-          <motion.div
-            variants={itemVariants}
-            className="w-full h-44 rounded-2xl bg-gradient-to-br from-blue-50 to-blue-100 overflow-hidden relative border border-blue-200"
-            style={{
-              backgroundImage: 'linear-gradient(rgba(59, 130, 246, 0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(59, 130, 246, 0.1) 1px, transparent 1px)',
-              backgroundSize: '20px 20px'
-            }}
-          >
-            <div className="absolute inset-0 flex flex-col items-center justify-center">
-              <div className="w-12 h-12 bg-white rounded-full flex items-center justify-center shadow-lg mb-2 relative">
-                <FiMapPin className="text-[#B8860B]" size={24} />
-                <div className="absolute -bottom-1 w-2 h-2 bg-[#B8860B] rounded-full shadow" />
-              </div>
-              <span className="bg-white/90 backdrop-blur px-3 py-1 rounded-full text-sm font-medium text-gray-800 shadow-sm border border-gray-100">
-                {detected
-                  ? `${detected.latitude.toFixed(4)}, ${detected.longitude.toFixed(4)}`
-                  : (list.find((a) => a.id === activeId)?.city ?? "No address selected")}
-              </span>
+          {locationPermissionMsg && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-800">
+              {locationPermissionMsg}
             </div>
-          </motion.div>
+          )}
+
+          {/* Map Preview Area */}
+          {(() => {
+            const activeAddr = list.find((a) => a.id === activeId);
+            const mapLat = detected?.latitude ?? activeAddr?.latitude ?? null;
+            const mapLng = detected?.longitude ?? activeAddr?.longitude ?? null;
+            if (mapLat != null && mapLng != null) {
+              return (
+                <motion.div variants={itemVariants} className="overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm">
+                  <OpenStreetMap
+                    centerLat={mapLat}
+                    centerLng={mapLng}
+                    zoom={15}
+                    markers={[
+                      {
+                        id: "selected-pin",
+                        lat: mapLat,
+                        lng: mapLng,
+                        title: detected ? "Detected GPS Location" : (activeAddr?.addressLine1 || "Selected Address"),
+                        subtitle: `${mapLat.toFixed(5)}, ${mapLng.toFixed(5)}`,
+                        isCustomer: true,
+                      },
+                    ]}
+                    className="h-44 w-full"
+                  />
+                </motion.div>
+              );
+            }
+            return (
+              <motion.div
+                variants={itemVariants}
+                className="w-full h-36 rounded-2xl bg-neutral-50 border border-dashed border-neutral-200 flex flex-col items-center justify-center text-center px-4"
+              >
+                <FiMapPin className="text-[#B8860B] mb-1.5" size={22} />
+                <p className="text-xs font-medium text-neutral-700">
+                  {activeAddr?.city ? `${activeAddr.city} (no GPS coordinates saved yet)` : "Detect your current GPS location or select an address with coordinates"}
+                </p>
+              </motion.div>
+            );
+          })()}
 
           {/* Saved Addresses Section */}
           <motion.section variants={itemVariants} className="space-y-4">

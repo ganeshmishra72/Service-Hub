@@ -29,17 +29,6 @@ function formatDate(iso: string): string {
 
 export function MyBookings() {
   const router = useRouter();
-  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  const role = useAuthStore((state) => state.role);
-  
-  useEffect(() => {
-    if (!isAuthenticated) {
-      router.replace("/login");
-    } else if (role === "PROVIDER") {
-      router.replace("/provider/jobs");
-    }
-  }, [isAuthenticated, role, router]);
-
   const { data, isLoading, isError, refetch } = useMyBookings();
 
   const bookings = useMemo(

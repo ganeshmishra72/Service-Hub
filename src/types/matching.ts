@@ -12,6 +12,8 @@ export interface NearbyProviderResponse {
     matchScore: number;
     rank: number;
     estimatedArrivalMinutes: number;
+    latitude?: number | null;
+    longitude?: number | null;
 }
 
 export interface NearbyProvidersResponse {

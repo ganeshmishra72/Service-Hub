@@ -1,19 +1,10 @@
-import ProfilePage from '@/components/User/Profile'
-import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
-import React from 'react'
+import ProfilePage from "@/components/User/Profile";
+import { AuthGuard } from "@/components/Common/AuthGuard";
 
-const page = async() => {
-   const cookieStore = await cookies();
-      const token = cookieStore.get("access_token")?.value;
-   
-      if (!token) {
-          redirect("/login");
-      }
-  
+export default function Page() {
   return (
-    <ProfilePage/>
-  )
+    <AuthGuard allowedRoles={["CUSTOMER", "PROVIDER", "ADMIN"]}>
+      <ProfilePage />
+    </AuthGuard>
+  );
 }
-
-export default page

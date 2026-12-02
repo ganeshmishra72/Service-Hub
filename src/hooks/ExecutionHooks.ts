@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import apicall from '@/config/APIConfig';
+import { useHasValidAuthSession } from '@/lib/auth-session';
 
 export interface BookingMaterial {
   id: string;
@@ -26,13 +27,14 @@ export interface CompleteBookingPayload {
 // --- MATERIALS HOOKS ---
 
 export const useExecutionMaterials = (bookingId: string) => {
+  const hasValidSession = useHasValidAuthSession();
   return useQuery({
     queryKey: ['execution-materials', bookingId],
     queryFn: async () => {
       const res = await apicall.get<BookingMaterial[]>(`/bookings/${bookingId}/execution/materials`);
       return res.data;
     },
-    enabled: !!bookingId,
+    enabled: hasValidSession && !!bookingId,
   });
 };
 
@@ -57,13 +59,14 @@ export const useRemoveExecutionMaterial = (bookingId: string) => {
 // --- IMAGES HOOKS ---
 
 export const useExecutionImages = (bookingId: string) => {
+  const hasValidSession = useHasValidAuthSession();
   return useQuery({
     queryKey: ['execution-images', bookingId],
     queryFn: async () => {
       const res = await apicall.get<BookingImage[]>(`/bookings/${bookingId}/execution/images`);
       return res.data;
     },
-    enabled: !!bookingId,
+    enabled: hasValidSession && !!bookingId,
   });
 };
 

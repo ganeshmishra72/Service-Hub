@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useAuthStore } from "@/store/AuthStore";
+import { useHasValidAuthSession } from "@/lib/auth-session";
 import {
     acceptMatch,
     findNearbyProviders,
@@ -16,13 +16,13 @@ import {
 export const useNearbyProviders = (
     params: { latitude: number; longitude: number; serviceId: string; radius?: number } | null
 ) => {
-    const token = useAuthStore((state) => state.accessToken);
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: ["matching", "nearby", params],
         queryFn: () =>
             findNearbyProviders(params as NonNullable<typeof params>),
         enabled:
-            !!token &&
+            hasValidSession &&
             !!params &&
             Number.isFinite(params.latitude) &&
             Number.isFinite(params.longitude) &&
@@ -72,22 +72,22 @@ export const useRejectMatch = () => {
 
 /** Poll-friendly tracking query; callers control refetchInterval. */
 export const useBookingTracking = (bookingId: string | null, refetchInterval?: number | false) => {
-    const token = useAuthStore((state) => state.accessToken);
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: ["matching", "tracking", bookingId],
         queryFn: () => getBookingTracking(bookingId as string),
-        enabled: !!token && !!bookingId,
+        enabled: hasValidSession && !!bookingId,
         retry: 1,
-        refetchInterval: refetchInterval ?? false,
+        refetchInterval: hasValidSession ? (refetchInterval ?? false) : false,
     });
 };
 
 export const useProviderLocation = () => {
-    const token = useAuthStore((state) => state.accessToken);
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: ["provider", "location"],
         queryFn: getProviderLocation,
-        enabled: !!token,
+        enabled: hasValidSession,
         retry: 1,
     });
 };
@@ -103,11 +103,11 @@ export const useUpdateProviderLocation = () => {
 };
 
 export const useProviderMatchingAvailability = () => {
-    const token = useAuthStore((state) => state.accessToken);
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: ["provider", "matching-availability"],
         queryFn: getProviderMatchingAvailability,
-        enabled: !!token,
+        enabled: hasValidSession,
         retry: 1,
     });
 };

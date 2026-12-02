@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useAuthStore } from "@/store/AuthStore";
+import { useHasValidAuthSession } from "@/lib/auth-session";
 import {
     acceptBooking,
     cancelBooking,
@@ -19,41 +19,41 @@ import {
 } from "@/service/BookingService";
 
 export const useMyBookings = () => {
-    const token = useAuthStore((state) => state.accessToken);
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: ["bookings", "me"],
         queryFn: getMyBookings,
-        enabled: !!token,
+        enabled: hasValidSession,
         retry: 1,
     });
 };
 
 export const useBooking = (id: string | null) => {
-    const token = useAuthStore((state) => state.accessToken);
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: ["bookings", id],
         queryFn: () => getBookingById(id as string),
-        enabled: !!token && !!id,
+        enabled: hasValidSession && !!id,
         retry: 1,
     });
 };
 
 export const useBookingHistory = (id: string | null) => {
-    const token = useAuthStore((state) => state.accessToken);
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: ["bookings", id, "history"],
         queryFn: () => getBookingHistory(id as string),
-        enabled: !!token && !!id,
+        enabled: hasValidSession && !!id,
         retry: 1,
     });
 };
 
 export const useProviderBookings = () => {
-    const token = useAuthStore((state) => state.accessToken);
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: ["provider", "bookings"],
         queryFn: getProviderBookings,
-        enabled: !!token,
+        enabled: hasValidSession,
         retry: 1,
     });
 };
@@ -122,21 +122,21 @@ export const useCompleteBooking = () => {
 };
 
 export const useProviderEarnings = () => {
-    const token = useAuthStore((state) => state.accessToken);
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: ["provider", "earnings"],
         queryFn: getProviderEarnings,
-        enabled: !!token,
+        enabled: hasValidSession,
         retry: 1,
     });
 };
 
 export const useProviderPerformance = () => {
-    const token = useAuthStore((state) => state.accessToken);
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: ["provider", "performance"],
         queryFn: getProviderPerformance,
-        enabled: !!token,
+        enabled: hasValidSession,
         retry: 1,
     });
 };

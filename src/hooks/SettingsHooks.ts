@@ -1,10 +1,13 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getSystemSettings, updateSystemSettings } from "@/service/SettingsService";
+import { useHasValidAuthSession } from "@/lib/auth-session";
 
 export const useSystemSettings = () => {
+  const hasValidSession = useHasValidAuthSession();
   return useQuery({
     queryKey: ["admin", "settings"],
     queryFn: getSystemSettings,
+    enabled: hasValidSession,
   });
 };
 

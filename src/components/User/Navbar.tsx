@@ -19,6 +19,8 @@ import {
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import ThemeToggle from "@/lib/ThemeToggle";
 import { useAuthStore } from "@/store/AuthStore";
+import { useHasValidAuthSession } from "@/lib/auth-session";
+import { useUnreadCount } from "@/hooks/NotificationHooks";
 import { useLogout } from "@/hooks/AuthHooks";
 
 const NAV_LINKS = [
@@ -37,16 +39,16 @@ interface NavbarProps {
 
 export default function Navbar({
   profileImage = "",
-  notificationCount = 3,
+  notificationCount: propNotificationCount,
 }: NavbarProps) {
   const pathname = usePathname();
   const [menuOpen, setMenuOpen] = useState(false); // desktop profile dropdown
   const [mobileOpen, setMobileOpen] = useState(false); // mobile hamburger menu
-const logoutMutation = useLogout();
-  const accessToken = useAuthStore((state) => state.accessToken);
+  const logoutMutation = useLogout();
   const username = useAuthStore((state) => state.firstName);
-
-  const isAuthenticated = Boolean(accessToken);
+  const isAuthenticated = useHasValidAuthSession();
+  const unreadQuery = useUnreadCount();
+  const notificationCount = propNotificationCount ?? unreadQuery.data?.unreadCount ?? 0;
 
   const isActive = (href: string) => pathname === href;
 
@@ -306,7 +308,7 @@ const logoutMutation = useLogout();
                     </li>
                   ))}
                   <li>
-                    <Link href="/settings" className={mobileLinkClass(isActive("/settings"))}>
+                    <Link href="/profile" className={mobileLinkClass(isActive("/profile"))}>
                       <FiSettings className="h-5 w-5" />
                       Settings
                     </Link>

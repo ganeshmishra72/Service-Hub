@@ -21,8 +21,9 @@ import {
   FiInfo,
 } from "react-icons/fi";
 import { FlowHeader } from "./FlowHeader";
-import { isUuid, readFunnelParams } from "@/lib/funnel-params";
+import { isUuid, readFunnelParams, withFunnelParams } from "@/lib/funnel-params";
 import { useCreateBooking } from "@/hooks/BookingHooks";
+import { useMyAddresses } from "@/hooks/AddressHooks";
 import { useProviderById } from "@/hooks/ProviderHooks";
 import { useServices } from "@/hooks/ServiceHook";
 import { aiService } from "@/service/AIService";
@@ -31,17 +32,35 @@ function BookingConfirmContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const funnel = readFunnelParams(searchParams);
-  const providerId = funnel.provider || "p1";
-  const serviceId = funnel.service || "ac-service";
+  const providerId = funnel.provider || "";
+  const serviceId = funnel.service || "";
   const providerQuery = useProviderById(isUuid(funnel.provider) ? funnel.provider : null);
+  const addressesQuery = useMyAddresses();
   const servicesQuery = useServices();
   const service = (Array.isArray(servicesQuery.data) ? servicesQuery.data : []).find(
     (s) => String(s.id) === funnel.service
   );
+  const selectedAddress = (addressesQuery.data ?? []).find((a) => a.id === funnel.address) ?? null;
   const serviceName = service?.name ?? "Selected service";
   const providerName = providerQuery.data
     ? `${providerQuery.data.firstName} ${providerQuery.data.lastName}`.trim()
     : null;
+  const formattedSchedule =
+    funnel.scheduledAt && !Number.isNaN(Date.parse(funnel.scheduledAt))
+      ? new Date(funnel.scheduledAt).toLocaleString("en-IN", {
+          day: "2-digit",
+          month: "short",
+          year: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      : "Schedule not selected";
+  const formattedAddressLine = selectedAddress
+    ? [selectedAddress.addressLine1, selectedAddress.addressLine2].filter(Boolean).join(", ")
+    : "No address selected";
+  const formattedAddressCity = selectedAddress
+    ? [selectedAddress.city, selectedAddress.state, selectedAddress.pincode].filter(Boolean).join(", ")
+    : "Choose an address to confirm";
 
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [bookingError, setBookingError] = useState<string | null>(null);
@@ -97,52 +116,49 @@ function BookingConfirmContent() {
       icon: <FiUser className="text-violet-500" />,
       bg: "bg-violet-50",
       label: "Provider",
-      value: providerName ?? "No provider selected",
+      value: providerName ?? "Auto-match nearest verified provider",
       sub: providerQuery.data
         ? `Verification: ${providerQuery.data.verificationStatus}`
-        : "Pick a provider from the live search results",
-      editRoute: `/request/providers?service=${serviceId}`,
+        : "Provider matching runs automatically when you confirm",
+      editRoute: withFunnelParams("/request/providers/list", funnel),
     },
     {
       icon: <FiTool className="text-amber-500" />,
       bg: "bg-amber-50",
       label: "Service",
       value: serviceName,
-      sub: "Home Appliance",
-      editRoute: `/request/select-service?service=${serviceId}`,
+      sub: service?.categoryName || "Catalog service",
+      editRoute: withFunnelParams("/request/select-service", funnel),
     },
     {
       icon: <FiAlertCircle className="text-rose-500" />,
       bg: "bg-rose-50",
       label: "Problem",
-      value: "AC not cooling, loud noise",
-      sub: "AI: Compressor issue – 87% confidence",
-      editRoute: `/request/problem?service=${serviceId}`,
+      value: funnel.description || "General service & inspection",
+      sub: funnel.aiAnalysisId ? "Linked with AI Diagnostic Analysis" : "Customer problem note",
+      editRoute: withFunnelParams("/request/describe-problem", funnel),
     },
     {
       icon: <FiMapPin className="text-emerald-500" />,
       bg: "bg-emerald-50",
       label: "Address",
-      value: "Flat 202, Sunrise Apartments",
-      sub: "Baner, Pune – 411045",
-      editRoute: `/request/select-address?service=${serviceId}`,
+      value: formattedAddressLine,
+      sub: formattedAddressCity,
+      editRoute: withFunnelParams("/request/select-address", funnel),
     },
     {
       icon: <FiCalendar className="text-blue-500" />,
       bg: "bg-blue-50",
       label: "Date & Time",
-      value: "Today – ASAP",
-      sub: "30–60 min estimated arrival",
-      editRoute: `/request/schedule?service=${serviceId}`,
+      value: formattedSchedule,
+      sub: "Scheduled service slot",
+      editRoute: withFunnelParams("/request/schedule", funnel),
     },
   ];
 
+  const baseServicePrice = Number(service?.basePrice ?? 0);
   const priceItems = [
-    { label: "Diagnostic Charge", amount: 299, note: "" },
-    { label: "Labour & Repair", amount: 399, note: "" },
-    { label: "Cleaning", amount: 199, note: "" },
-    { label: "Platform Fee", amount: 49, note: "" },
-    { label: "GST (18%)", amount: 83, note: "" },
+    { label: `${serviceName} (Base Estimate)`, amount: baseServicePrice, note: "" },
   ];
   const subtotal = priceItems.reduce((a, i) => a + i.amount, 0);
 

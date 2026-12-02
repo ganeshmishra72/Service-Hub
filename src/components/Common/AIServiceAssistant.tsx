@@ -20,6 +20,7 @@ import {
   FiLayers,
 } from 'react-icons/fi';
 import { useAuthStore } from '@/store/AuthStore';
+import { useHasValidAuthSession } from '@/lib/auth-session';
 import {
   useAICreditBalance,
   useSendChatMessage,
@@ -49,7 +50,8 @@ const QUICK_PROMPTS = [
 export function AIServiceAssistant() {
   const pathname = usePathname();
   const router = useRouter();
-  const { isAuthenticated, accessToken, role } = useAuthStore();
+  const { accessToken, role } = useAuthStore();
+  const hasValidSession = useHasValidAuthSession();
 
   // Hidden on Admin and Provider dashboards, and Auth pages
   const isDashboard =
@@ -77,11 +79,27 @@ export function AIServiceAssistant() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const chatBottomRef = useRef<HTMLDivElement>(null);
 
-  // Real credit balance & mutations
+  // Real credit balance & mutations (strictly enabled ONLY when authenticated session is verified)
   const { data: creditBalance, refetch: refetchCredits } = useAICreditBalance();
   const chatMutation = useSendChatMessage();
   const { data: conversationsList, refetch: refetchConversations } = useAIConversations();
   const deleteConvMutation = useDeleteAIConversation();
+
+  // Clear assistant session state immediately upon logout or token expiry
+  useEffect(() => {
+    if (!hasValidSession) {
+      setIsOpen(false);
+      setConversationId(null);
+      setMessages([
+        {
+          id: 'welcome',
+          sender: 'ai',
+          text: '👋 Hi! I am your Service HUB AI Assistant. Ask me anything about home services, booking, emergency repairs, or upload a photo for instant Computer Vision diagnosis!',
+          timestamp: 'Just now',
+        },
+      ]);
+    }
+  }, [hasValidSession]);
 
   // Auto-scroll chat to bottom
   useEffect(() => {
@@ -96,7 +114,7 @@ export function AIServiceAssistant() {
 
   // Handle Assistant Button Click (CRITICAL AUTH GATE)
   const handleToggleClick = () => {
-    if (!isAuthenticated || !accessToken) {
+    if (!hasValidSession || !accessToken) {
       setShowAuthModal(true);
       return;
     }
@@ -148,7 +166,7 @@ export function AIServiceAssistant() {
     const text = (textToSend || input).trim();
     if (!text) return;
 
-    if (!isAuthenticated || !accessToken) {
+    if (!hasValidSession || !accessToken) {
       setShowAuthModal(true);
       return;
     }
@@ -206,7 +224,7 @@ export function AIServiceAssistant() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!isAuthenticated || !accessToken) {
+    if (!hasValidSession || !accessToken) {
       setShowAuthModal(true);
       return;
     }
@@ -259,7 +277,7 @@ export function AIServiceAssistant() {
           <span className="text-xs font-bold tracking-wide uppercase text-neutral-100 hidden sm:inline-block">
             AI Assistant
           </span>
-          {isAuthenticated && creditBalance && (
+          {hasValidSession && creditBalance && (
             <span className="ml-1 text-[10px] font-semibold bg-[#E3C56A]/20 text-[#E3C56A] border border-[#E3C56A]/40 px-2 py-0.5 rounded-full hidden sm:inline-block">
               {creditBalance.remainingCredits} C
             </span>

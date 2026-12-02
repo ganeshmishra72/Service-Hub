@@ -127,47 +127,58 @@ function ProvidersMapContent() {
 
       {/* Interactive OpenStreetMap */}
       <div className="z-20 mx-3 mt-3 overflow-hidden rounded-2xl border border-neutral-200 bg-white shadow-sm">
-        <OpenStreetMap
-          centerLat={address?.latitude ?? 28.6139}
-          centerLng={address?.longitude ?? 77.2090}
-          zoom={13}
-          markers={[
-            ...(address?.latitude && address?.longitude
-              ? [
-                  {
-                    id: "customer-location",
-                    lat: address.latitude,
-                    lng: address.longitude,
-                    title: "Your Location",
-                    subtitle: address.addressLine1 || "Selected Address",
-                    isCustomer: true,
-                  },
-                ]
-              : []),
-            ...nearby.map((n, i) => {
-              const row = rows[i];
-              // Offset provider pins around customer center based on distanceKm & index
-              const angle = (i * (2 * Math.PI)) / (nearby.length || 1);
-              const degOffset = (n.distanceKm / 111); // approx degrees per km
-              const pLat = (address?.latitude ?? 28.6139) + Math.cos(angle) * degOffset;
-              const pLng = (address?.longitude ?? 77.2090) + Math.sin(angle) * degOffset;
-              return {
-                id: n.providerId,
-                lat: pLat,
-                lng: pLng,
-                title: row?.name || `Provider ${n.providerId.slice(0, 8)}`,
-                subtitle: `${n.distanceKm.toFixed(1)} km · ETA ${n.estimatedArrivalMinutes} min`,
-                isCustomer: false,
-              };
-            }),
-          ]}
-          onMarkerClick={(id) => {
-            if (id !== "customer-location") {
-              setSelectedId(id);
-            }
-          }}
-          className="h-64 w-full"
-        />
+        {address?.latitude != null && address?.longitude != null ? (
+          <OpenStreetMap
+            centerLat={address.latitude}
+            centerLng={address.longitude}
+            zoom={13}
+            markers={[
+              {
+                id: "customer-location",
+                lat: address.latitude,
+                lng: address.longitude,
+                title: "Your Location",
+                subtitle: address.addressLine1 || "Selected Address",
+                isCustomer: true,
+              },
+              ...nearby
+                .filter((n) => n.latitude != null && n.longitude != null)
+                .map((n) => {
+                  const row = rows.find((r) => r.providerId === n.providerId);
+                  return {
+                    id: n.providerId,
+                    lat: n.latitude as number,
+                    lng: n.longitude as number,
+                    title: row?.name || `Provider ${n.providerId.slice(0, 8)}`,
+                    subtitle: `${n.distanceKm.toFixed(1)} km · ETA ${n.estimatedArrivalMinutes} min`,
+                    isCustomer: false,
+                  };
+                }),
+            ]}
+            onMarkerClick={(id) => {
+              if (id !== "customer-location") {
+                setSelectedId(id);
+              }
+            }}
+            className="h-64 w-full"
+          />
+        ) : (
+          <div className="flex h-64 flex-col items-center justify-center bg-neutral-50 p-6 text-center">
+            <FiMapPin className="mb-2 h-7 w-7 text-[#B8860B]" />
+            <p className="text-sm font-semibold text-neutral-900">
+              {addressesQuery.isLoading ? "Loading address coordinates..." : "Address coordinates missing"}
+            </p>
+            <p className="mt-1 max-w-sm text-xs text-neutral-500">
+              Select or detect an address with real GPS coordinates so nearby providers can be located accurately.
+            </p>
+            <button
+              onClick={() => router.push(`/request/select-address?service=${funnel.service}`)}
+              className="mt-3 rounded-xl bg-[#B8860B] px-4 py-2 text-xs font-semibold text-white"
+            >
+              Update Address Location
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Provider list (live nearby results) */}

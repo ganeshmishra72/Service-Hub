@@ -71,26 +71,16 @@ const MOBILE_BOTTOM_ITEMS: NavItem[] = [
 ];
 
 import { useAuthStore } from "@/store/AuthStore";
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { AuthGuard } from "@/components/Common/AuthGuard";
 
 export default function ProviderLayout({
   children,
-  providerName = "Rahul Sharma",
-  providerRole = "AC & Plumbing Specialist",
-  notificationCount = 3,
+  providerName,
+  providerRole = "Service Specialist",
+  notificationCount = 0,
 }: ProviderLayoutProps) {
-  const router = useRouter();
-  const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
-  const role = useAuthStore((state) => state.role);
-
-  // useEffect(() => {
-  //   if (!isAuthenticated) {
-  //     router.replace("/login");
-  //   } else if (role !== "PROVIDER") {
-  //     router.replace(role === "ADMIN" ? "/admin/dashboard" : "/home");
-  //   }
-  // }, [isAuthenticated, role, router]);
+  const fullName = useAuthStore((state) => state.fullName);
+  const resolvedName = providerName || fullName || "Service Provider";
 
   const pathname = usePathname();
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
@@ -103,7 +93,7 @@ export default function ProviderLayout({
   const activeLabel =
     PRIMARY_NAV_ITEMS.find((item) => isActive(item.href))?.label ?? "Dashboard";
 
-  const initials = providerName
+  const initials = resolvedName
     .split(" ")
     .map((part) => part[0])
     .join("")
@@ -111,7 +101,8 @@ export default function ProviderLayout({
     .toUpperCase();
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 dark:bg-neutral-950 dark:text-neutral-100">
+    <AuthGuard allowedRoles={["PROVIDER"]}>
+      <div className="relative min-h-screen overflow-x-hidden bg-slate-50 text-slate-900 dark:bg-neutral-950 dark:text-neutral-100">
       {/* Background decoration */}
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
         <div className="absolute -top-40 right-0 h-[28rem] w-[28rem] rounded-full bg-indigo-400/20 blur-3xl dark:bg-indigo-500/10" />
@@ -241,7 +232,7 @@ export default function ProviderLayout({
             </span>
             <div className="min-w-0 flex-1 leading-tight">
               <span className="block truncate text-xs font-bold text-slate-900 dark:text-white">
-                {providerName}
+                {resolvedName}
               </span>
               <span className="block truncate text-[11px] text-slate-500 dark:text-neutral-400">
                 {providerRole}
@@ -547,6 +538,7 @@ export default function ProviderLayout({
         isOpen={isLogoutOpen}
         onClose={() => setIsLogoutOpen(false)}
       />
-    </div>
+      </div>
+    </AuthGuard>
   );
 }

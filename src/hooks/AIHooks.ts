@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useHasValidAuthSession } from "@/lib/auth-session";
 import {
   analyzeProblemImage,
   analyzeWithCnnOnly,
@@ -58,10 +59,11 @@ export const useSaveAIAnalysis = () => {
 };
 
 export const useCustomerAIAnalyses = (customerId?: string) => {
+  const hasValidSession = useHasValidAuthSession();
   return useQuery({
     queryKey: ["ai-analysis", customerId],
     queryFn: () => getCustomerAIAnalyses(customerId!),
-    enabled: !!customerId,
+    enabled: hasValidSession && !!customerId,
   });
 };
 
@@ -74,24 +76,30 @@ export const useAIAnalysis = () => {
 };
 
 export const useAICreditBalance = () => {
+  const hasValidSession = useHasValidAuthSession();
   return useQuery({
     queryKey: ["ai-credits-balance"],
     queryFn: getCreditBalance,
-    refetchOnWindowFocus: true,
+    enabled: hasValidSession,
+    refetchOnWindowFocus: false,
   });
 };
 
 export const useAICreditHistory = () => {
+  const hasValidSession = useHasValidAuthSession();
   return useQuery({
     queryKey: ["ai-credits-history"],
     queryFn: getCreditHistory,
+    enabled: hasValidSession,
   });
 };
 
 export const useAICreditUsageSummary = () => {
+  const hasValidSession = useHasValidAuthSession();
   return useQuery({
     queryKey: ["ai-credits-usage"],
     queryFn: getCreditUsageSummary,
+    enabled: hasValidSession,
   });
 };
 
@@ -110,17 +118,20 @@ export const useSendChatMessage = () => {
 };
 
 export const useAIConversations = () => {
+  const hasValidSession = useHasValidAuthSession();
   return useQuery({
     queryKey: ["ai-conversations"],
     queryFn: getConversations,
+    enabled: hasValidSession,
   });
 };
 
 export const useAIConversation = (id?: string) => {
+  const hasValidSession = useHasValidAuthSession();
   return useQuery({
     queryKey: ["ai-conversation", id],
     queryFn: () => getConversation(id!),
-    enabled: !!id,
+    enabled: hasValidSession && !!id,
   });
 };
 

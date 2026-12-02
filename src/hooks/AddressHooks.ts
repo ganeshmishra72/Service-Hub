@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { useAuthStore } from "@/store/AuthStore";
+import { useHasValidAuthSession } from "@/lib/auth-session";
 import {
     addAddress,
     deleteAddress,
@@ -10,11 +10,11 @@ import {
 } from "@/service/AddressService";
 
 export const useMyAddresses = () => {
-    const token = useAuthStore((state) => state.accessToken);
+    const hasValidSession = useHasValidAuthSession();
     return useQuery({
         queryKey: ["addresses", "me"],
         queryFn: getMyAddresses,
-        enabled: !!token,
+        enabled: hasValidSession,
         retry: 1,
     });
 };

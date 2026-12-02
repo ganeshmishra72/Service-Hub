@@ -46,12 +46,6 @@ function ConfirmProblemContent() {
     router.back();
   };
 
-  const mockMedia = [
-    { type: "image", name: "IMG_0192.jpg", icon: FiImage, color: "bg-blue-100 text-blue-600" },
-    { type: "video", name: "VID_2023.mp4", icon: FiVideo, color: "bg-purple-100 text-purple-600" },
-    { type: "image", name: "IMG_0193.jpg", icon: FiImage, color: "bg-blue-100 text-blue-600" },
-  ];
-
   return (
     <div className="min-h-screen bg-white">
       <div className="max-w-3xl mx-auto flex flex-col min-h-screen relative pb-24">
@@ -117,19 +111,9 @@ function ConfirmProblemContent() {
                   </span>
                 </div>
               ) : (
-                mockMedia.map((media, idx) => (
-                  <div 
-                    key={idx} 
-                    className="snap-start shrink-0 w-32 rounded-2xl border border-gray-100 shadow-sm p-3 bg-white flex flex-col items-center justify-center gap-2"
-                  >
-                    <div className={`w-12 h-12 rounded-full flex items-center justify-center ${media.color}`}>
-                      <media.icon size={20} />
-                    </div>
-                    <span className="text-xs text-gray-500 truncate w-full text-center">
-                      {media.name}
-                    </span>
-                  </div>
-                ))
+                <div className="rounded-2xl border border-dashed border-gray-200 bg-gray-50 px-5 py-4 text-xs text-gray-500">
+                  No problem photo attached. Proceeding with text description and on-site inspection.
+                </div>
               )}
             </div>
           </motion.section>

@@ -5,14 +5,14 @@ import {
   closeSupportTicket,
   CreateSupportTicketData,
 } from "@/service/SupportService";
-import { useAuthStore } from "@/store/AuthStore";
+import { useHasValidAuthSession } from "@/lib/auth-session";
 
 export const useMySupportTickets = () => {
-  const token = useAuthStore((state) => state.accessToken);
+  const hasValidSession = useHasValidAuthSession();
   return useQuery({
     queryKey: ["supportTickets", "me"],
     queryFn: getMySupportTickets,
-    enabled: !!token,
+    enabled: hasValidSession,
   });
 };
 

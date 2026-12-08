@@ -23,7 +23,6 @@ export const useAdminBookings = () => {
         queryKey: [ADMIN_KEY, "bookings"],
         queryFn: getAllBookingsAdmin,
         enabled: hasValidSession,
-        retry: 1,
         refetchInterval: hasValidSession ? 30_000 : false,
     });
 };
@@ -34,7 +33,6 @@ export const useAdminBooking = (id: string | null) => {
         queryKey: [ADMIN_KEY, "bookings", id],
         queryFn: () => getAdminBookingById(id as string),
         enabled: hasValidSession && !!id,
-        retry: 1,
     });
 };
 
@@ -61,7 +59,6 @@ export const useReviewReports = (status: ReportStatus = "PENDING") => {
         queryKey: [ADMIN_KEY, "review-reports", status],
         queryFn: () => getReviewReports(status),
         enabled: hasValidSession,
-        retry: 1,
     });
 };
 
@@ -103,7 +100,6 @@ export const useServicePricing = (serviceId: string | null) => {
         queryKey: [ADMIN_KEY, "pricing", serviceId],
         queryFn: () => getServicePricing(serviceId as string),
         enabled: hasValidSession && !!serviceId,
-        retry: 1,
     });
 };
 

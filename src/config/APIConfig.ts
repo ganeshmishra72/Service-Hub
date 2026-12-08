@@ -8,12 +8,31 @@ import axios, {
     InternalAxiosRequestConfig,
 } from "axios";
 
-const API_ORIGIN = (
-    process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080"
-).replace(/\/+$/, "");
+const rawConfiguredApiUrl = (process.env.NEXT_PUBLIC_API_BASE_URL || "").trim();
+const resolvedDefaultApiUrl =
+    process.env.NODE_ENV === "production" ? "" : "http://localhost:8080";
+
+export const API_ORIGIN = (rawConfiguredApiUrl || resolvedDefaultApiUrl)
+    .replace(/\/+$/, "")
+    .replace(/\/api\/v1$/i, "");
+
+export const isBackendBaseUrlValid = (): boolean => {
+    if (!API_ORIGIN) return false;
+    if (typeof window !== "undefined") {
+        const host = window.location.hostname;
+        const isRemoteBrowser = host !== "localhost" && host !== "127.0.0.1";
+        if (
+            isRemoteBrowser &&
+            /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(API_ORIGIN)
+        ) {
+            return false;
+        }
+    }
+    return true;
+};
 
 const apicall = axios.create({
-    baseURL: `${API_ORIGIN}/api/v1`,
+    baseURL: API_ORIGIN ? `${API_ORIGIN}/api/v1` : undefined,
     headers: {
         "Content-Type": "application/json",
     },
@@ -98,6 +117,16 @@ export const getOrRunRefresh = () => {
 
 apicall.interceptors.request.use(
     async (config) => {
+        if (!isBackendBaseUrlValid()) {
+            return Promise.reject(
+                new AxiosError(
+                    "Backend API URL (NEXT_PUBLIC_API_BASE_URL) is not configured for remote access. Deploy the backend or configure a public HTTPS tunnel.",
+                    "ERR_BACKEND_NOT_CONFIGURED",
+                    config
+                )
+            );
+        }
+
         const publicEndpoint = isPublicApiRequest(config.url, config.method);
         const state = useAuthStore.getState();
         let token = state.accessToken;

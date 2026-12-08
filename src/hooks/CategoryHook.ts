@@ -10,8 +10,6 @@ export const useCategories = () => {
         queryKey: ["categories"],
         queryFn: getCategories,
         staleTime: 300_000,
-        retry: 1,
-        refetchOnWindowFocus: false,
     });
 };
 

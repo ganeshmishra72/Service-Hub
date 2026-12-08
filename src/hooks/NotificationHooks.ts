@@ -17,11 +17,9 @@ export const useMyNotifications = (params?: {
     const hasValidSession = useHasValidAuthSession();
     const { page = 0, size = 20, unreadOnly = false } = params ?? {};
     return useQuery({
-        queryKey: ["notifications", { page, size, unreadOnly }],
+        queryKey: ["notifications", page, size, unreadOnly],
         queryFn: () => getMyNotifications({ page, size, unreadOnly }),
         enabled: hasValidSession,
-        retry: 1,
-        refetchOnWindowFocus: false,
     });
 };
 
@@ -31,9 +29,7 @@ export const useUnreadCount = () => {
         queryKey: ["notifications", "unread-count"],
         queryFn: getUnreadCount,
         enabled: hasValidSession,
-        retry: 1,
         refetchInterval: hasValidSession ? 60_000 : false,
-        refetchOnWindowFocus: false,
     });
 };
 

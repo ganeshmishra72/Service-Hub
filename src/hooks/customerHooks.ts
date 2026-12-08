@@ -30,7 +30,6 @@ export function useMyProfile() {
         queryKey: PROFILE_KEY,
         queryFn: getMyProfile,
         enabled: hasValidSession,
-        retry: false,
     });
 }
 
@@ -40,8 +39,6 @@ export const useAllCustomerProfiles = () => {
         queryKey: ["customerProfiles"],
         queryFn: getAllProfiles,
         enabled: hasValidSession,
-        retry: 1,
-        refetchOnWindowFocus: false,
     });
 };
 

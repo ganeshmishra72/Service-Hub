@@ -124,11 +124,6 @@ export function AIServiceAssistant() {
       return;
     }
     setIsOpen(!isOpen);
-    if (!isOpen) {
-      healthQuery.refetch();
-      refetchCredits();
-      refetchConversations();
-    }
   };
 
   // Start a fresh conversation

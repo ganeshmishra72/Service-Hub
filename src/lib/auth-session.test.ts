@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach } from "vitest";
-import apicall from "@/config/APIConfig";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import type { InternalAxiosRequestConfig } from "axios";
+import apicall, { isBackendBaseUrlValid } from "@/config/APIConfig";
 import { useAuthStore } from "@/store/AuthStore";
 import { isPublicApiRequest, isValidJwtToken } from "./auth-session";
 import { isValidLatitudeLongitude } from "./geolocation";
@@ -16,6 +17,10 @@ describe("auth-session & geolocation guards", () => {
   beforeEach(() => {
     useAuthStore.getState().logout(true);
     useAuthStore.getState().setHasHydrated(true);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
   it("rejects empty, placeholder, malformed, and expired JWT tokens", () => {
@@ -51,8 +56,8 @@ describe("auth-session & geolocation guards", () => {
 
   it("blocks Balance, Conversation, Profile, Wallet, and Booking API calls before dispatch for guest users", async () => {
     const adapterCalls: string[] = [];
-    const customAdapter = async (config: any) => {
-      adapterCalls.push(config.url);
+    const customAdapter = async (config: InternalAxiosRequestConfig) => {
+      adapterCalls.push(config.url ?? "");
       return { data: {}, status: 200, statusText: "OK", headers: {}, config };
     };
 
@@ -91,8 +96,8 @@ describe("auth-session & geolocation guards", () => {
     });
 
     const sentHeaders: Array<string | undefined> = [];
-    const customAdapter = async (config: any) => {
-      sentHeaders.push(config.headers?.Authorization || config.headers?.get?.("Authorization"));
+    const customAdapter = async (config: InternalAxiosRequestConfig) => {
+      sentHeaders.push(config.headers?.Authorization as string | undefined || config.headers?.get?.("Authorization") as string | undefined);
       return { data: { remainingCredits: 500 }, status: 200, statusText: "OK", headers: {}, config };
     };
 
@@ -113,5 +118,13 @@ describe("auth-session & geolocation guards", () => {
     expect(isValidLatitudeLongitude(95.0, 73.8)).toBe(false);
     expect(isValidLatitudeLongitude(18.5204, 185.0)).toBe(false);
     expect(isValidLatitudeLongitude(18.5204, 73.8567)).toBe(true);
+  });
+
+  it("rejects localhost API_ORIGIN when running inside a remote browser origin", () => {
+    vi.stubGlobal("window", { location: { hostname: "rdm-servicehub.vercel.app" } });
+    expect(isBackendBaseUrlValid()).toBe(false);
+
+    vi.stubGlobal("window", { location: { hostname: "localhost" } });
+    expect(isBackendBaseUrlValid()).toBe(true);
   });
 });

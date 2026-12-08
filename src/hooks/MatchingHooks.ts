@@ -18,16 +18,22 @@ export const useNearbyProviders = (
 ) => {
     const hasValidSession = useHasValidAuthSession();
     return useQuery({
-        queryKey: ["matching", "nearby", params],
-        queryFn: () =>
-            findNearbyProviders(params as NonNullable<typeof params>),
+        queryKey: [
+            "matching",
+            "nearby",
+            params?.latitude ?? null,
+            params?.longitude ?? null,
+            params?.serviceId ?? null,
+            params?.radius ?? null,
+        ],
+        queryFn: ({ signal }) =>
+            findNearbyProviders(params as NonNullable<typeof params>, signal),
         enabled:
             hasValidSession &&
             !!params &&
             Number.isFinite(params.latitude) &&
             Number.isFinite(params.longitude) &&
             !!params.serviceId,
-        retry: 1,
         staleTime: 30_000,
     });
 };
@@ -77,7 +83,6 @@ export const useBookingTracking = (bookingId: string | null, refetchInterval?: n
         queryKey: ["matching", "tracking", bookingId],
         queryFn: () => getBookingTracking(bookingId as string),
         enabled: hasValidSession && !!bookingId,
-        retry: 1,
         refetchInterval: hasValidSession ? (refetchInterval ?? false) : false,
     });
 };
@@ -88,7 +93,6 @@ export const useProviderLocation = () => {
         queryKey: ["provider", "location"],
         queryFn: getProviderLocation,
         enabled: hasValidSession,
-        retry: 1,
     });
 };
 
@@ -108,7 +112,6 @@ export const useProviderMatchingAvailability = () => {
         queryKey: ["provider", "matching-availability"],
         queryFn: getProviderMatchingAvailability,
         enabled: hasValidSession,
-        retry: 1,
     });
 };
 

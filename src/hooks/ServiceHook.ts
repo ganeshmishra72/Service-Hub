@@ -5,11 +5,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 export const useServices = (categoryName?: string, categoryId?: string) => {
     return useQuery({
-        queryKey: ["services", { categoryName, categoryId }],
+        queryKey: ["services", categoryName ?? null, categoryId ?? null],
         queryFn: () => getServices(categoryName, categoryId),
         staleTime: 300_000,
-        retry: 1,
-        refetchOnWindowFocus: false,
     });
 };
 
@@ -18,8 +16,6 @@ export const useCategories = () => {
         queryKey: ["categories"],
         queryFn: getCategories,
         staleTime: 300_000,
-        retry: 1,
-        refetchOnWindowFocus: false,
     });
 };
 

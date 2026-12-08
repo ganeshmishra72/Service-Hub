@@ -8,7 +8,6 @@ export const useProviderById = (id: string | null | undefined) => {
         queryKey: ["providers", id],
         queryFn: () => getProviderProfileById(id as string),
         enabled: hasValidSession && !!id,
-        retry: 1,
     });
 };
 
@@ -18,7 +17,6 @@ export const useAllProviders = () => {
         queryKey: ["providers"],
         queryFn: getAllProviders,
         enabled: hasValidSession,
-        retry: 1,
         refetchOnWindowFocus: false,
     });
 };
@@ -29,7 +27,6 @@ export const useMyProviderProfile = () => {
         queryKey: ["providerProfile", "me"],
         queryFn: getMyProviderProfile,
         enabled: hasValidSession,
-        retry: 1,
     });
 };
 

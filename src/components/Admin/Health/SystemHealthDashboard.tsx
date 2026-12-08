@@ -18,6 +18,7 @@ import {
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { API_ORIGIN } from "@/config/APIConfig";
 import { AI_API_ORIGIN } from "@/config/AIConfig";
 import { checkAiHealth } from "@/service/AIService";
 
@@ -47,7 +48,7 @@ const INITIAL_SERVICES: ServiceHealth[] = [
     name: "Spring Cloud API Gateway",
     type: "microservice",
     port: 8080,
-    url: "http://localhost:8080/actuator/health",
+    url: API_ORIGIN ? `${API_ORIGIN}/actuator/health` : "Not configured",
     status: "UP",
     latencyMs: 18,
     version: "Spring Cloud Gateway",

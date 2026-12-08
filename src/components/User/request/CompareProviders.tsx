@@ -8,6 +8,7 @@ import { FiStar, FiMapPin, FiCheckCircle, FiXCircle, FiAward } from "react-icons
 import { FlowHeader } from "./FlowHeader";
 import { readFunnelParams, withFunnelParams, isUuid } from "@/lib/funnel-params";
 import { useMyAddresses } from "@/hooks/AddressHooks";
+import { useHasValidAuthSession } from "@/lib/auth-session";
 import { useNearbyProviders } from "@/hooks/MatchingHooks";
 import { useServices } from "@/hooks/ServiceHook";
 import { getProviderProfileById } from "@/service/ProviderService";
@@ -43,6 +44,7 @@ function CompareProvidersContent() {
   const [selectedIds, setSelectedIds] = useState<string[]>(selectedUrlIds);
 
   // Real discovery chain (same as the provider list): address -> nearby -> profiles -> ratings.
+  const hasValidSession = useHasValidAuthSession();
   const addressesQuery = useMyAddresses();
   const selectedAddress = useMemo(
     () => (addressesQuery.data ?? []).find((a) => a.id === funnel.address) ?? null,
@@ -64,7 +66,7 @@ function CompareProvidersContent() {
     queries: nearby.map((n) => ({
       queryKey: ["providers", n.providerId],
       queryFn: () => getProviderProfileById(n.providerId),
-      retry: 1 as const,
+      enabled: hasValidSession && !!n.providerId,
       staleTime: 60_000,
     })),
   });
@@ -72,7 +74,7 @@ function CompareProvidersContent() {
     queries: nearby.map((n) => ({
       queryKey: ["reviews", "provider", n.providerId, "rating"],
       queryFn: () => getProviderRating(n.providerId),
-      retry: 1 as const,
+      enabled: !!n.providerId,
       staleTime: 60_000,
     })),
   });

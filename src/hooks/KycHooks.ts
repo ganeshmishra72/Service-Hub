@@ -22,7 +22,6 @@ export const useProviderKycDocuments = () => {
     queryKey: ["provider-kyc-docs", "me"],
     queryFn: getMyKycDocuments,
     enabled: hasValidSession,
-    retry: 1,
   });
 };
 
@@ -32,7 +31,6 @@ export const useProviderKycSummary = () => {
     queryKey: ["provider-kyc-summary", "me"],
     queryFn: getMyKycSummary,
     enabled: hasValidSession,
-    retry: 1,
   });
 };
 
@@ -72,20 +70,18 @@ export const useDeleteKycDocument = () => {
 export const useAdminKycDocuments = (statusFilter?: string, providerId?: string) => {
   const hasValidSession = useHasValidAuthSession();
   return useQuery({
-    queryKey: ["admin-kyc-docs", statusFilter, providerId],
+    queryKey: ["admin-kyc-docs", statusFilter ?? null, providerId ?? null],
     queryFn: () => getAdminKycDocuments(statusFilter, providerId),
     enabled: hasValidSession,
-    retry: 1,
   });
 };
 
 export const useAdminProviderKycSummary = (providerId?: string | null) => {
   const hasValidSession = useHasValidAuthSession();
   return useQuery({
-    queryKey: ["admin-kyc-summary", providerId],
+    queryKey: ["admin-kyc-summary", providerId ?? null],
     queryFn: () => getAdminProviderKycSummary(providerId as string),
     enabled: hasValidSession && !!providerId,
-    retry: 1,
   });
 };
 

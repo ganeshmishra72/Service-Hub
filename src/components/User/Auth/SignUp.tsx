@@ -33,8 +33,14 @@ import { useFormik } from "formik";
  
 
 import { useRouter } from "next/navigation";
-import { useRegister } from "@/hooks/AuthHooks";
+import toast from "react-hot-toast";
+import { useRegister, useGoogleLogin } from "@/hooks/AuthHooks";
 import { Role } from "@/lib/Types";
+import { normalizeRole } from "@/lib/auth-session";
+import {
+  GooglePopupError,
+  requestGoogleAccessTokenPopup,
+} from "@/lib/google-oauth";
 
 interface RegisterFormValues {
    username: string,
@@ -82,8 +88,36 @@ const RegisterForm = () => {
 
  
   const { mutate, isPending } = useRegister();
+  const googleLoginMutation = useGoogleLogin();
+  const [isGooglePopupOpen, setIsGooglePopupOpen] = React.useState(false);
+  const [googleError, setGoogleError] = React.useState<string | null>(null);
 
   const router = useRouter();
+
+  const handleGoogleSignup = async () => {
+    if (isGooglePopupOpen || googleLoginMutation.isPending) return;
+    setGoogleError(null);
+    setIsGooglePopupOpen(true);
+    try {
+      const accessToken = await requestGoogleAccessTokenPopup();
+      const res = await googleLoginMutation.mutateAsync({ accessToken });
+      const role = normalizeRole(res?.data?.role);
+      if (role === "ADMIN") router.replace("/admin/dashboard");
+      else if (role === "PROVIDER") router.replace("/provider");
+      else router.replace("/home");
+    } catch (err) {
+      if (err instanceof GooglePopupError) {
+        if (err.code !== "POPUP_CLOSED" && err.code !== "ACCESS_DENIED") {
+          setGoogleError(err.message);
+        }
+        toast.error(err.message);
+      } else {
+        setGoogleError("Google sign-up failed. Please try again.");
+      }
+    } finally {
+      setIsGooglePopupOpen(false);
+    }
+  };
  
   const formik = useFormik<RegisterFormValues>({
     initialValues: {
@@ -801,12 +835,28 @@ const RegisterForm = () => {
         <Button
           type="button"
           variant="outline"
-          className="h-11 w-full rounded-xl border-[#E4E1D6] bg-white text-[#14201A] hover:bg-[#F5F6F1] dark:border-[#1F2B24] dark:bg-[#12211C] dark:text-[#E8ECE6] dark:hover:bg-[#16241E]"
+          onClick={handleGoogleSignup}
+          disabled={isGooglePopupOpen || googleLoginMutation.isPending}
+          className="h-11 w-full rounded-xl border-[#E4E1D6] bg-white text-[#14201A] hover:bg-[#F5F6F1] dark:border-[#1F2B24] dark:bg-[#12211C] dark:text-[#E8ECE6] dark:hover:bg-[#16241E] disabled:opacity-70"
         >
-          <FcGoogle className="mr-2 h-4 w-4" />
-
-          Sign up with Google
+          {isGooglePopupOpen || googleLoginMutation.isPending ? (
+            <span className="flex items-center gap-2">
+              <FiLoader className="h-4 w-4 animate-spin" />
+              Connecting to Google...
+            </span>
+          ) : (
+            <span className="flex items-center gap-2">
+              <FcGoogle className="mr-2 h-4 w-4" />
+              Sign up with Google
+            </span>
+          )}
         </Button>
+        {googleError && (
+          <p className="mt-2 flex items-center gap-1 text-xs text-red-600 dark:text-red-400">
+            <FiAlertCircle className="h-3.5 w-3.5 shrink-0" />
+            <span>{googleError}</span>
+          </p>
+        )}
       </motion.div>
 
       {/* ============================================================

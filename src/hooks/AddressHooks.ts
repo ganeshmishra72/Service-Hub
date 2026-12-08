@@ -15,7 +15,6 @@ export const useMyAddresses = () => {
         queryKey: ["addresses", "me"],
         queryFn: getMyAddresses,
         enabled: hasValidSession,
-        retry: 1,
     });
 };
 

@@ -17,7 +17,6 @@ export const useMyReviews = () => {
         queryKey: ["reviews", "me"],
         queryFn: () => getMyReviews(),
         enabled: hasValidSession,
-        retry: 1,
     });
 };
 
@@ -27,7 +26,6 @@ export const useProviderReviews = (providerId: string | null) => {
         queryKey: ["reviews", "provider", providerId],
         queryFn: () => getProviderReviews(providerId as string),
         enabled: !!providerId,
-        retry: 1,
     });
 };
 
@@ -36,7 +34,6 @@ export const useProviderRating = (providerId: string | null) => {
         queryKey: ["reviews", "provider", providerId, "rating"],
         queryFn: () => getProviderRating(providerId as string),
         enabled: !!providerId,
-        retry: 1,
     });
 };
 

@@ -57,7 +57,6 @@ export const usePaymentByBooking = (bookingId: string) => {
     queryKey: ["payments", "booking", bookingId],
     queryFn: () => getPaymentByBooking(bookingId),
     enabled: hasValidSession && !!bookingId,
-    retry: false,
   });
 };
 
@@ -117,7 +116,6 @@ export const useInvoiceByBooking = (bookingId: string | null) => {
     queryKey: ["invoices", "booking", bookingId],
     queryFn: () => getInvoiceByBooking(bookingId!),
     enabled: hasValidSession && !!bookingId,
-    retry: false,
   });
 };
 

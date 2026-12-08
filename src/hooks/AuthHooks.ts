@@ -4,8 +4,9 @@ import toast from "react-hot-toast";
 import { jwtDecode } from "jwt-decode";
 
 import { getQueryClient } from "@/providers";
+import { isValidJwtToken } from "@/lib/auth-session";
 import { useAuthStore } from "@/store/AuthStore";
-import { LoginRequestData, LoginResponseData, RegisterRequestData } from "@/lib/Types";
+import { LoginRequestData, RegisterRequestData } from "@/lib/Types";
 import { login, logout, register, loginWithGoogle } from "@/service/AuthService";
 
 type JwtPayload = {
@@ -79,11 +80,15 @@ export const useGoogleLogin = () => {
     const setUser = useAuthStore((state) => state.setUser);
 
     return useMutation({
-        mutationFn: (request: { idToken?: string; email: string; firstName?: string; lastName?: string; providerId?: string }) =>
+        mutationFn: (request: { accessToken?: string; idToken?: string; email?: string; firstName?: string; lastName?: string; providerId?: string }) =>
             loginWithGoogle(request),
 
         onSuccess: (response) => {
             const loginResponse = response.data;
+            if (!loginResponse?.accessToken || !isValidJwtToken(loginResponse.accessToken)) {
+                throw new Error("Invalid session token returned from Google login.");
+            }
+            const decoded = jwtDecode<JwtPayload>(loginResponse.accessToken);
             getQueryClient().clear();
             loginData({
                 accessToken: loginResponse.accessToken,
@@ -99,8 +104,8 @@ export const useGoogleLogin = () => {
                 id: loginResponse.userId,
                 email: loginResponse.email,
                 role: loginResponse.role,
-                firstName: loginResponse.firstName ?? "",
-                lastName: loginResponse.lastName ?? "",
+                firstName: loginResponse.firstName || decoded.given_name || "",
+                lastName: loginResponse.lastName || decoded.family_name || "",
                 phoneNumber: "",
                 message: "",
             });

@@ -83,7 +83,7 @@ export const resendVerificationEmail = async (
 };
 
 export const loginWithGoogle = async (
-    request: { idToken?: string; email: string; firstName?: string; lastName?: string; providerId?: string }
+    request: { accessToken?: string; idToken?: string; email?: string; firstName?: string; lastName?: string; providerId?: string }
 ): Promise<APIResponse<LoginResponseData>> => {
     const response = await apicall.post<APIResponse<LoginResponseData>>(
         "/auth/google",

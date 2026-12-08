@@ -15,6 +15,7 @@ import {
 } from "react-icons/fi";
 import { readFunnelParams, withFunnelParams, isUuid } from "@/lib/funnel-params";
 import { useMyAddresses } from "@/hooks/AddressHooks";
+import { useHasValidAuthSession } from "@/lib/auth-session";
 import { useNearbyProviders } from "@/hooks/MatchingHooks";
 import { useServices } from "@/hooks/ServiceHook";
 import { getProviderProfileById } from "@/service/ProviderService";
@@ -39,6 +40,7 @@ function ProvidersMapContent() {
   const funnel = useMemo(() => readFunnelParams(searchParams), [searchParams]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
+  const hasValidSession = useHasValidAuthSession();
   const addressesQuery = useMyAddresses();
   const address = useMemo(
     () => (addressesQuery.data ?? []).find((a) => a.id === funnel.address) ?? null,
@@ -55,7 +57,7 @@ function ProvidersMapContent() {
     queries: nearby.map((n) => ({
       queryKey: ["providers", n.providerId],
       queryFn: () => getProviderProfileById(n.providerId),
-      retry: 1 as const,
+      enabled: hasValidSession && !!n.providerId,
       staleTime: 60_000,
     })),
   });
@@ -63,7 +65,7 @@ function ProvidersMapContent() {
     queries: nearby.map((n) => ({
       queryKey: ["reviews", "provider", n.providerId, "rating"],
       queryFn: () => getProviderRating(n.providerId),
-      retry: 1 as const,
+      enabled: !!n.providerId,
       staleTime: 60_000,
     })),
   });

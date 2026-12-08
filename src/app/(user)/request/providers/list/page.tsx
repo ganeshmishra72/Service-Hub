@@ -6,6 +6,7 @@ import { useQueries } from '@tanstack/react-query'
 import { ProviderFilterSheet, FilterState, DEFAULT_FILTERS } from '@/components/User/request/ProviderFilterSheet'
 import { readFunnelParams, withFunnelParams, isUuid } from '@/lib/funnel-params'
 import { useMyAddresses } from '@/hooks/AddressHooks'
+import { useHasValidAuthSession } from '@/lib/auth-session'
 import { useNearbyProviders } from '@/hooks/MatchingHooks'
 import { useServices } from '@/hooks/ServiceHook'
 import { getProviderProfileById } from '@/service/ProviderService'
@@ -48,6 +49,7 @@ function ProviderListContent() {
   const [compareIds, setCompareIds] = useState<string[]>([])
 
   // Real discovery chain: saved address -> coordinates -> nearby providers.
+  const hasValidSession = useHasValidAuthSession()
   const addressesQuery = useMyAddresses()
   const selectedAddress = useMemo(
     () => (addressesQuery.data ?? []).find((a) => a.id === funnel.address) ?? null,
@@ -72,7 +74,7 @@ function ProviderListContent() {
     queries: nearby.map((n) => ({
       queryKey: ['providers', n.providerId],
       queryFn: () => getProviderProfileById(n.providerId),
-      retry: 1 as const,
+      enabled: hasValidSession && !!n.providerId,
       staleTime: 60_000,
     })),
   });
@@ -80,7 +82,7 @@ function ProviderListContent() {
     queries: nearby.map((n) => ({
       queryKey: ['reviews', 'provider', n.providerId, 'rating'],
       queryFn: () => getProviderRating(n.providerId),
-      retry: 1 as const,
+      enabled: !!n.providerId,
       staleTime: 60_000,
     })),
   });

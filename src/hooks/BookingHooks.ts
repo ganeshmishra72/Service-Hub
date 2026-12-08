@@ -24,7 +24,6 @@ export const useMyBookings = () => {
         queryKey: ["bookings", "me"],
         queryFn: getMyBookings,
         enabled: hasValidSession,
-        retry: 1,
     });
 };
 
@@ -34,7 +33,6 @@ export const useBooking = (id: string | null) => {
         queryKey: ["bookings", id],
         queryFn: () => getBookingById(id as string),
         enabled: hasValidSession && !!id,
-        retry: 1,
     });
 };
 
@@ -44,7 +42,6 @@ export const useBookingHistory = (id: string | null) => {
         queryKey: ["bookings", id, "history"],
         queryFn: () => getBookingHistory(id as string),
         enabled: hasValidSession && !!id,
-        retry: 1,
     });
 };
 
@@ -54,7 +51,6 @@ export const useProviderBookings = () => {
         queryKey: ["provider", "bookings"],
         queryFn: getProviderBookings,
         enabled: hasValidSession,
-        retry: 1,
     });
 };
 

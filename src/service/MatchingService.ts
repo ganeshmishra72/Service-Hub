@@ -11,12 +11,15 @@ import {
     UpdateProviderLocationRequest,
 } from "@/types/matching";
 
-export const findNearbyProviders = async (params: {
-    latitude: number;
-    longitude: number;
-    serviceId: string;
-    radius?: number;
-}): Promise<NearbyProvidersResponse> => {
+export const findNearbyProviders = async (
+    params: {
+        latitude: number;
+        longitude: number;
+        serviceId: string;
+        radius?: number;
+    },
+    signal?: AbortSignal
+): Promise<NearbyProvidersResponse> => {
     const response = await apicall.get<NearbyProvidersResponse>(
         "/matching/providers/nearby",
         {
@@ -26,6 +29,7 @@ export const findNearbyProviders = async (params: {
                 serviceId: params.serviceId,
                 ...(params.radius !== undefined ? { radius: params.radius } : {}),
             },
+            ...(signal ? { signal } : {}),
         }
     );
     return response.data;

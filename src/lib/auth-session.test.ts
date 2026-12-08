@@ -120,9 +120,12 @@ describe("auth-session & geolocation guards", () => {
     expect(isValidLatitudeLongitude(18.5204, 73.8567)).toBe(true);
   });
 
-  it("rejects localhost API_ORIGIN when running inside a remote browser origin", () => {
+  it("rejects localhost API_ORIGIN when running inside a remote browser origin", async () => {
     vi.stubGlobal("window", { location: { hostname: "rdm-servicehub.vercel.app" } });
     expect(isBackendBaseUrlValid()).toBe(false);
+    await expect(
+      apicall.post("/auth/login", { email: "a@b.c", password: "secret" })
+    ).rejects.toMatchObject({ code: "ERR_BACKEND_NOT_CONFIGURED" });
 
     vi.stubGlobal("window", { location: { hostname: "localhost" } });
     expect(isBackendBaseUrlValid()).toBe(true);

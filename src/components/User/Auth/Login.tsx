@@ -27,7 +27,8 @@ import AuthLayout from "./Layout";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { useLogin, useGoogleLogin } from "@/hooks/AuthHooks";
-import { normalizeRole } from "@/lib/auth-session";
+import { extractAuthErrorMessage } from "@/lib/auth-errors";
+import { isValidJwtToken, normalizeRole } from "@/lib/auth-session";
 import {
   GooglePopupError,
   requestGoogleAccessTokenPopup,
@@ -58,17 +59,24 @@ const LoginForm = () => {
   const [showPassword, setShowPassword] = React.useState(false);
   const [isGooglePopupOpen, setIsGooglePopupOpen] = React.useState(false);
   const [googleError, setGoogleError] = React.useState<string | null>(null);
+  const [loginError, setLoginError] = React.useState<string | null>(null);
 
+  const router = useRouter();
   const { mutate, isPending } = useLogin();
   const googleLoginMutation = useGoogleLogin();
 
   const handleGoogleLogin = async () => {
-    if (isGooglePopupOpen || googleLoginMutation.isPending) return;
+    if (isPending || isGooglePopupOpen || googleLoginMutation.isPending) return;
     setGoogleError(null);
+    setLoginError(null);
     setIsGooglePopupOpen(true);
     try {
       const accessToken = await requestGoogleAccessTokenPopup();
       const response = await googleLoginMutation.mutateAsync({ accessToken });
+      if (!isValidJwtToken(response?.data?.accessToken)) {
+        setGoogleError("Google login did not return a valid session. Please try again.");
+        return;
+      }
       const role = response?.data?.role;
       router.replace(getSafeRedirectUrl(role || "CUSTOMER"));
     } catch (err) {
@@ -78,14 +86,14 @@ const LoginForm = () => {
         }
         toast.error(err.message);
       } else {
-        setGoogleError("Google login failed. Please try again.");
+        setGoogleError(
+          extractAuthErrorMessage(err, "Google login failed. Please try again.")
+        );
       }
     } finally {
       setIsGooglePopupOpen(false);
     }
   };
-
-  const router = useRouter();
 
   const formik = useFormik<LoginFormValues>({
     initialValues: {
@@ -95,14 +103,26 @@ const LoginForm = () => {
     },
  
     onSubmit: (values) => {
+      if (isPending || isGooglePopupOpen || googleLoginMutation.isPending) return;
+      setLoginError(null);
+      setGoogleError(null);
       mutate(
         {
-          email: values.email,
+          email: values.email.trim(),
           password: values.password,
         },
         {
           onSuccess: (data) => {
+            if (!isValidJwtToken(data?.data?.accessToken)) {
+              setLoginError("Server returned an invalid session. Please try again.");
+              return;
+            }
             router.replace(getSafeRedirectUrl(data?.data?.role || "CUSTOMER"));
+          },
+          onError: (err) => {
+            setLoginError(
+              extractAuthErrorMessage(err, "Login failed. Please try again.")
+            );
           },
         }
       );
@@ -315,7 +335,16 @@ const LoginForm = () => {
             Keep me signed in on this device
           </Label>
         </motion.div>
- 
+
+        {loginError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
+          >
+            <FiAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>{loginError}</span>
+          </div>
+        )}
 
         <motion.div
           initial={{ opacity: 0, y: 8 }}

@@ -5,11 +5,21 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { motion, AnimatePresence } from 'motion/react';
 import { FiArrowLeft, FiImage, FiSearch, FiTool, FiZap, FiCheckCircle, FiGrid, FiAlertTriangle, FiRefreshCw } from 'react-icons/fi';
 import { FaSpinner } from 'react-icons/fa';
-import { readFunnelParams, withFunnelParams } from '@/lib/funnel-params';
+import { isUuid, readFunnelParams, withFunnelParams } from '@/lib/funnel-params';
+import { useAuthStore } from '@/store/AuthStore';
 import { useAnalyzeProblemImage, useSaveAIAnalysis } from '@/hooks/AIHooks';
 import { restorePendingProblemImage } from '@/lib/problemImageStore';
 import { AnalysisResponse } from '@/service/AIService';
 import { normalizeAiError } from '@/config/AIConfig';
+
+const PARTICLES = [
+  { x: 110, y: 120, d: 14, opacity: 0.35 },
+  { x: 320, y: 240, d: 18, opacity: 0.45 },
+  { x: 540, y: 90, d: 12, opacity: 0.3 },
+  { x: 680, y: 380, d: 16, opacity: 0.5 },
+  { x: 210, y: 460, d: 20, opacity: 0.4 },
+  { x: 480, y: 310, d: 15, opacity: 0.35 },
+];
 
 const analysisSteps = [
   { id: 1, label: 'Analyzing uploaded image with Computer Vision', icon: FiImage },
@@ -52,22 +62,10 @@ function AIAnalysisContent() {
   const saveAnalysisMutation = useSaveAIAnalysis();
 
   const [currentStep, setCurrentStep] = useState(0);
-  const [particles, setParticles] = useState<{ x: number; y: number; d: number }[]>([]);
   const [analysisResult, setAnalysisResult] = useState<AnalysisResponse | null>(null);
   const [savedAnalysisId, setSavedAnalysisId] = useState<string | null>(null);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const analysisStarted = useRef(false);
-
-  // Background particles effect
-  useEffect(() => {
-    setParticles(
-      [...Array(6)].map(() => ({
-        x: Math.random() * (typeof window !== 'undefined' ? window.innerWidth : 800),
-        y: Math.random() * (typeof window !== 'undefined' ? window.innerHeight : 600),
-        d: Math.random() * 10 + 10,
-      }))
-    );
-  }, []);
 
   // Step progression animation
   useEffect(() => {
@@ -103,15 +101,24 @@ function AIAnalysisContent() {
 
       setAnalysisResult(result);
 
-      // Save AI Analysis in booking-service database
+      // Save AI Analysis in booking-service database (backend derives customerId from verified X-User-Id JWT)
       try {
         const pred = result.prediction;
         const rec = result.recommendation;
+        const authUserId = useAuthStore.getState().userId;
+        const resolvedServiceId =
+          isUuid(rec.service_id)
+            ? rec.service_id
+            : isUuid(funnel.service)
+              ? funnel.service
+              : undefined;
+        const resolvedCategoryId = isUuid(rec.category_id) ? rec.category_id : undefined;
+
         const saved = await saveAnalysisMutation.mutateAsync({
-          customerId: 'current',
-          recommendedServiceId: rec.service_id || (funnel.service && funnel.service.length > 20 ? funnel.service : undefined),
+          ...(isUuid(authUserId) ? { customerId: authUserId } : {}),
+          recommendedServiceId: resolvedServiceId,
           recommendedServiceName: rec.service_name,
-          recommendedCategoryId: rec.category_id,
+          recommendedCategoryId: resolvedCategoryId,
           recommendedCategoryName: rec.category_name,
           predictedProblem: pred.problem,
           predictedClass: pred.category,
@@ -182,19 +189,19 @@ function AIAnalysisContent() {
   return (
     <div className="min-h-screen bg-[#0C0C0F] text-white flex flex-col relative overflow-hidden">
       {/* Background Particles */}
-      {particles.map((p, i) => (
+      {PARTICLES.map((p, i) => (
         <motion.div
           key={i}
           className="absolute w-2 h-2 rounded-full bg-[#E3C56A]/20"
           initial={{
             x: p.x,
             y: p.y,
-            opacity: Math.random() * 0.5 + 0.2,
+            opacity: p.opacity,
           }}
           animate={{
-            y: [null, typeof window !== 'undefined' ? window.innerHeight : 600],
-            x: [null, typeof window !== 'undefined' ? window.innerWidth : 800],
-            opacity: [null, Math.random() * 0.5 + 0.2],
+            y: [null, 540],
+            x: [null, 760],
+            opacity: [null, p.opacity],
           }}
           transition={{
             duration: p.d,

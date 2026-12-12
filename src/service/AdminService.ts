@@ -1,5 +1,7 @@
 import apicall from "@/config/APIConfig";
 import type { BookingResponse } from "@/types/booking";
+import type { AddressResponse } from "@/types/address";
+import type { CustomerProfileResponseData } from "@/types/customer";
 import type { ProviderProfileResponse } from "@/types/provider";
 import type { PageResponse } from "@/types/notification";
 
@@ -145,6 +147,68 @@ export const updateServicePricing = async (
     const response = await apicall.put<ServicePricingResponse>(
         `/services/${serviceId}/pricing`,
         request
+    );
+    return response.data;
+};
+
+// --- Admin customer management (USER-SERVICE /api/v1/admin/customers & REVIEW-SERVICE) ---
+
+export const getAdminCustomerAddresses = async (
+    customerIdOrUserId: string
+): Promise<AddressResponse[]> => {
+    const response = await apicall.get<AddressResponse[]>(
+        `/admin/customers/${customerIdOrUserId}/addresses`
+    );
+    return response.data;
+};
+
+export const updateCustomerVerification = async (
+    customerId: string,
+    status: VerificationDecision
+): Promise<CustomerProfileResponseData> => {
+    const response = await apicall.patch<CustomerProfileResponseData>(
+        `/admin/customers/${customerId}/verification`,
+        { status }
+    );
+    return response.data;
+};
+
+export const updateCustomerStatus = async (
+    customerId: string,
+    payload: { active: boolean; reason?: string }
+): Promise<CustomerProfileResponseData> => {
+    const response = await apicall.patch<CustomerProfileResponseData>(
+        `/admin/customers/${customerId}/status`,
+        payload
+    );
+    return response.data;
+};
+
+export const updateCustomerProfileAdmin = async (
+    customerId: string,
+    payload: { firstName: string; lastName: string; phone: string; bio: string }
+): Promise<CustomerProfileResponseData> => {
+    const response = await apicall.put<CustomerProfileResponseData>(
+        `/admin/customers/${customerId}`,
+        payload
+    );
+    return response.data;
+};
+
+export const getAdminCustomerReviews = async (
+    customerUserId: string
+): Promise<ReviewModerationItem[]> => {
+    const response = await apicall.get<ReviewModerationItem[]>(
+        `/admin/customers/${customerUserId}/reviews`
+    );
+    return response.data;
+};
+
+export const getAdminCustomerReports = async (
+    customerUserId: string
+): Promise<ReviewReportResponse[]> => {
+    const response = await apicall.get<ReviewReportResponse[]>(
+        `/admin/customers/${customerUserId}/review-reports`
     );
     return response.data;
 };

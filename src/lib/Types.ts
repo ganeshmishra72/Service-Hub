@@ -20,6 +20,9 @@ export type LoginResponseData = {
     email: string;
     firstName?: string;
     lastName?: string;
+    emailVerified?: boolean;
+    phoneVerified?: boolean;
+    lastLoginAt?: string | null;
     message: string | null;
 };
 
@@ -30,6 +33,9 @@ export type UserResponseData = {
     email: string;
     phoneNumber: string;
     role: Role;
+    emailVerified?: boolean;
+    phoneVerified?: boolean;
+    lastLoginAt?: string | null;
     message: string;
 };
 
@@ -43,6 +49,9 @@ export type AuthService = {
     lastName: string | null;
     fullName: string | null;
     role: Role | null;
+    emailVerified: boolean;
+    phoneVerified: boolean;
+    lastLoginAt: string | null;
 
     expiresIn: string | null;
     isAuthenticated: boolean;

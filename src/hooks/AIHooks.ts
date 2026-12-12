@@ -27,8 +27,8 @@ export const useAIHealth = (enabled = true) => {
     queryKey: ["ai-health"],
     queryFn: checkAiHealth,
     enabled,
-    retry: 1,
-    staleTime: 15_000,
+    retry: false,
+    staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
 };

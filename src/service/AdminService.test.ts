@@ -15,12 +15,18 @@ vi.mock("@/config/APIConfig", () => ({ default: mockApicall }));
 import {
   createServicePricing,
   getAdminBookingById,
+  getAdminCustomerAddresses,
+  getAdminCustomerReports,
+  getAdminCustomerReviews,
   getAllBookingsAdmin,
   getReviewReports,
   getServicePricing,
   hideReview,
   publishReview,
   resolveReviewReport,
+  updateCustomerProfileAdmin,
+  updateCustomerStatus,
+  updateCustomerVerification,
   updateProviderVerification,
   updateServicePricing,
 } from "./AdminService";
@@ -74,5 +80,35 @@ describe("AdminService contracts", () => {
       "/services/svc1/pricing",
       expect.objectContaining({ isActive: false })
     );
+  });
+
+  it("executes admin customer actions and reads customer reviews/reports/addresses", async () => {
+    await getAdminCustomerAddresses("c1");
+    expect(mockApicall.get).toHaveBeenCalledWith("/admin/customers/c1/addresses");
+    await getAdminCustomerReviews("u1");
+    expect(mockApicall.get).toHaveBeenCalledWith("/admin/customers/u1/reviews");
+    await getAdminCustomerReports("u1");
+    expect(mockApicall.get).toHaveBeenCalledWith("/admin/customers/u1/review-reports");
+    await updateCustomerVerification("c1", "VERIFIED");
+    expect(mockApicall.patch).toHaveBeenCalledWith("/admin/customers/c1/verification", {
+      status: "VERIFIED",
+    });
+    await updateCustomerStatus("c1", { active: false, reason: "Policy violation" });
+    expect(mockApicall.patch).toHaveBeenCalledWith("/admin/customers/c1/status", {
+      active: false,
+      reason: "Policy violation",
+    });
+    await updateCustomerProfileAdmin("c1", {
+      firstName: "Alice",
+      lastName: "Dev",
+      phone: "9876543210",
+      bio: "Updated",
+    });
+    expect(mockApicall.put).toHaveBeenCalledWith("/admin/customers/c1", {
+      firstName: "Alice",
+      lastName: "Dev",
+      phone: "9876543210",
+      bio: "Updated",
+    });
   });
 });

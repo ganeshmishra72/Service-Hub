@@ -46,15 +46,17 @@ export default function ProviderManagement() {
 
       const matchVerif =
         verificationFilter === "ALL" ||
-        (p.verificationStatus || "UNVERIFIED") === verificationFilter;
+        (p.verificationStatus || "PENDING") === verificationFilter;
 
       const fullName = `${p.firstName || ""} ${p.lastName || ""}`.toLowerCase();
+      const q = search.trim().toLowerCase();
       const matchSearch =
-        !search.trim() ||
-        fullName.includes(search.toLowerCase()) ||
+        !q ||
+        fullName.includes(q) ||
+        (p.email && p.email.toLowerCase().includes(q)) ||
         (p.phone && p.phone.includes(search)) ||
-        (p.bio && p.bio.toLowerCase().includes(search.toLowerCase())) ||
-        p.id.toLowerCase().includes(search.toLowerCase());
+        (p.bio && p.bio.toLowerCase().includes(q)) ||
+        p.id.toLowerCase().includes(q);
 
       return matchAvailability && matchVerif && matchSearch;
     });
@@ -197,7 +199,6 @@ export default function ProviderManagement() {
                 <option value="ALL">All KYC Statuses</option>
                 <option value="VERIFIED">Verified</option>
                 <option value="PENDING">Pending</option>
-                <option value="UNVERIFIED">Unverified</option>
                 <option value="REJECTED">Rejected</option>
               </select>
             </div>

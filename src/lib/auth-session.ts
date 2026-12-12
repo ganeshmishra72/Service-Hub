@@ -112,7 +112,11 @@ export function isPublicApiRequest(url?: string, method?: string): boolean {
     if (normalizedUrl.endsWith("/payments/config")) {
       return true;
     }
-    if (normalizedUrl.endsWith("/ai/health") || normalizedUrl.endsWith("/ai/categories")) {
+    if (
+      normalizedUrl === "/health" ||
+      normalizedUrl.endsWith("/ai/health") ||
+      normalizedUrl.endsWith("/ai/categories")
+    ) {
       return true;
     }
   }

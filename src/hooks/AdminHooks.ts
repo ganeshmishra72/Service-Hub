@@ -4,15 +4,22 @@ import { useHasValidAuthSession } from "@/lib/auth-session";
 import {
     createServicePricing,
     getAdminBookingById,
+    getAdminCustomerAddresses,
+    getAdminCustomerReports,
+    getAdminCustomerReviews,
     getAllBookingsAdmin,
     getReviewReports,
     getServicePricing,
     hideReview,
     publishReview,
     resolveReviewReport,
+    updateCustomerProfileAdmin,
+    updateCustomerStatus,
+    updateCustomerVerification,
     updateProviderVerification,
     updateServicePricing,
     type ReportStatus,
+    type VerificationDecision,
 } from "@/service/AdminService";
 
 const ADMIN_KEY = "admin";
@@ -123,5 +130,80 @@ export const useSaveServicePricing = () => {
                 queryKey: [ADMIN_KEY, "pricing", variables.serviceId],
             });
         },
+    });
+};
+
+export const useAdminCustomerAddresses = (customerIdOrUserId: string | null) => {
+    const hasValidSession = useHasValidAuthSession();
+    return useQuery({
+        queryKey: [ADMIN_KEY, "customers", customerIdOrUserId, "addresses"],
+        queryFn: () => getAdminCustomerAddresses(customerIdOrUserId as string),
+        enabled: hasValidSession && !!customerIdOrUserId,
+    });
+};
+
+export const useAdminCustomerReviews = (customerUserId: string | null) => {
+    const hasValidSession = useHasValidAuthSession();
+    return useQuery({
+        queryKey: [ADMIN_KEY, "customers", customerUserId, "reviews"],
+        queryFn: () => getAdminCustomerReviews(customerUserId as string),
+        enabled: hasValidSession && !!customerUserId,
+    });
+};
+
+export const useAdminCustomerReports = (customerUserId: string | null) => {
+    const hasValidSession = useHasValidAuthSession();
+    return useQuery({
+        queryKey: [ADMIN_KEY, "customers", customerUserId, "review-reports"],
+        queryFn: () => getAdminCustomerReports(customerUserId as string),
+        enabled: hasValidSession && !!customerUserId,
+    });
+};
+
+const useInvalidateCustomers = () => {
+    const queryClient = useQueryClient();
+    return () => {
+        queryClient.invalidateQueries({ queryKey: ["customerProfiles"] });
+        queryClient.invalidateQueries({ queryKey: [ADMIN_KEY, "customers"] });
+        queryClient.invalidateQueries({ queryKey: ["customer-profile"] });
+    };
+};
+
+export const useUpdateCustomerVerification = () => {
+    const invalidate = useInvalidateCustomers();
+    return useMutation({
+        mutationFn: ({ customerId, status }: { customerId: string; status: VerificationDecision }) =>
+            updateCustomerVerification(customerId, status),
+        onSuccess: () => invalidate(),
+    });
+};
+
+export const useUpdateCustomerStatus = () => {
+    const invalidate = useInvalidateCustomers();
+    return useMutation({
+        mutationFn: ({
+            customerId,
+            active,
+            reason,
+        }: {
+            customerId: string;
+            active: boolean;
+            reason?: string;
+        }) => updateCustomerStatus(customerId, { active, reason }),
+        onSuccess: () => invalidate(),
+    });
+};
+
+export const useUpdateCustomerProfileAdmin = () => {
+    const invalidate = useInvalidateCustomers();
+    return useMutation({
+        mutationFn: ({
+            customerId,
+            payload,
+        }: {
+            customerId: string;
+            payload: { firstName: string; lastName: string; phone: string; bio: string };
+        }) => updateCustomerProfileAdmin(customerId, payload),
+        onSuccess: () => invalidate(),
     });
 };

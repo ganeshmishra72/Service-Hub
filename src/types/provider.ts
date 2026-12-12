@@ -43,4 +43,8 @@ export interface ProviderProfileResponse {
     availability: boolean;
     createdAt: string; // LocalDateTime
     updatedAt: string; // LocalDateTime
+    email?: string | null;
+    username?: string | null;
+    emailVerified?: boolean | null;
+    isActive?: boolean | null;
 }

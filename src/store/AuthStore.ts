@@ -27,6 +27,9 @@ export const useAuthStore = create<AuthService>()(
             lastName: null,
             fullName: null,
             role: null,
+            emailVerified: false,
+            phoneVerified: false,
+            lastLoginAt: null,
 
             expiresIn: null,
             isAuthenticated: false,
@@ -48,6 +51,9 @@ export const useAuthStore = create<AuthService>()(
                         firstName: null,
                         lastName: null,
                         fullName: null,
+                        emailVerified: false,
+                        phoneVerified: false,
+                        lastLoginAt: null,
                         expiresIn: null,
                         isAuthenticated: false,
                     });
@@ -55,18 +61,21 @@ export const useAuthStore = create<AuthService>()(
                 }
                 const firstName = d.firstName ?? null;
                 const lastName = d.lastName ?? null;
-                set({
+                set((state) => ({
                     accessToken,
                     refreshToken,
-                    userId: d.userId,
-                    email: d.email,
-                    role: d.role,
-                    firstName,
-                    lastName,
-                    fullName: `${firstName ?? ""} ${lastName ?? ""}`.trim() || null,
+                    userId: d.userId ?? state.userId,
+                    email: d.email ?? state.email,
+                    role: d.role ?? state.role,
+                    firstName: firstName ?? state.firstName,
+                    lastName: lastName ?? state.lastName,
+                    fullName: `${firstName ?? state.firstName ?? ""} ${lastName ?? state.lastName ?? ""}`.trim() || null,
+                    emailVerified: d.emailVerified ?? state.emailVerified ?? false,
+                    phoneVerified: d.phoneVerified ?? state.phoneVerified ?? false,
+                    lastLoginAt: d.lastLoginAt ?? state.lastLoginAt ?? null,
                     expiresIn: d.expiresIn,
                     isAuthenticated: true,
-                });
+                }));
             },
 
             // User profile response
@@ -74,14 +83,17 @@ export const useAuthStore = create<AuthService>()(
                 const fullName = `${user.firstName} ${user.lastName}`.trim();
 
                 set((state) => ({
-                    userId: user.id,
-                    email: user.email,
+                    userId: user.id ?? state.userId,
+                    email: user.email ?? state.email,
 
                     firstName: user.firstName,
                     lastName: user.lastName,
                     fullName,
 
-                    role: user.role,
+                    role: user.role ?? state.role,
+                    emailVerified: user.emailVerified ?? state.emailVerified,
+                    phoneVerified: user.phoneVerified ?? state.phoneVerified,
+                    lastLoginAt: user.lastLoginAt ?? state.lastLoginAt,
 
                     isAuthenticated: Boolean(state.accessToken && isValidJwtToken(state.accessToken)),
                 }));
@@ -99,6 +111,9 @@ export const useAuthStore = create<AuthService>()(
                     lastName: null,
                     fullName: null,
                     role: null,
+                    emailVerified: false,
+                    phoneVerified: false,
+                    lastLoginAt: null,
 
                     expiresIn: null,
                     isAuthenticated: false,
@@ -128,6 +143,9 @@ export const useAuthStore = create<AuthService>()(
                 lastName: state.lastName,
                 fullName: state.fullName,
                 role: state.role,
+                emailVerified: state.emailVerified,
+                phoneVerified: state.phoneVerified,
+                lastLoginAt: state.lastLoginAt,
                 expiresIn: state.expiresIn,
                 isAuthenticated: state.isAuthenticated,
             }),

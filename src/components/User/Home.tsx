@@ -16,6 +16,7 @@ import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import Layout from "./Layout";
 import RecentServices from "./RecentServices";
 import { useAuthStore } from "@/store/AuthStore";
+import { useMyAddresses } from "@/hooks/AddressHooks";
 import { useCategories } from "@/hooks/CategoryHook";
 import { useServices } from "@/hooks/ServiceHook";
 
@@ -49,6 +50,11 @@ export default function HomeDashboard({
 }: HomeDashboardProps) {
   const userName = useAuthStore((state) => state.firstName);
   const isLoggedIn = Boolean(userName);
+  const { data: addresses = [] } = useMyAddresses();
+  const defaultAddress = addresses.find((a) => a.isDefault) ?? addresses[0] ?? null;
+  const locationLabel = defaultAddress
+    ? [defaultAddress.addressLine1, defaultAddress.city].filter(Boolean).join(", ")
+    : "Select Location";
  const { data: categories = [], isLoading, isError } = useCategories();
  const {
   data: services = [],
@@ -104,7 +110,7 @@ export default function HomeDashboard({
                   <circle cx="12" cy="10" r="2.3" stroke="currentColor" strokeWidth="1.8" />
                 </svg>
               </span>
-              {/* {location} */}
+              <span className="max-w-[200px] truncate">{locationLabel}</span>
               <FiChevronDown className="h-4 w-4 text-neutral-400" />
             </Link>
 

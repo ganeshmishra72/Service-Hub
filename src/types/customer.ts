@@ -9,11 +9,17 @@ export interface CustomerProfileResponseData {
     profileImageUrl: string | null;
     bio: string | null;
     verificationStatus: VerificationStatus;
-    createdAt: string;   // LocalDateTime arrives as an ISO string
+    createdAt: string;
     updatedAt: string;
+    email?: string | null;
+    username?: string | null;
+    emailVerified?: boolean | null;
+    phoneVerified?: boolean | null;
+    isActive?: boolean | null;
+    suspendedReason?: string | null;
+    lastLoginAt?: string | null;
 }
 
-// Match these to your Java DTOs
 export interface CreateCustomerProfileRequestData {
     firstName: string;
     lastName: string;

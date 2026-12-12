@@ -7,8 +7,6 @@ const BASE = "/customers";
 // GET /api/v1/customers/me
 export const getMyProfile = async (): Promise<CustomerProfileResponseData> => {
     const response = await apicall.get<CustomerProfileResponseData>(`${BASE}/me`);
-
-
     return response.data;
 };
 
@@ -34,7 +32,6 @@ export const updateMyProfile = async (
 ): Promise<CustomerProfileResponseData> => {
     const response = await apicall.put<CustomerProfileResponseData>(
         `${BASE}/me`,
-
         request
     );
     return response.data;
@@ -58,21 +55,21 @@ export const getProfileByUserId = async (
     return response.data;
 };
 
-// POST /api/v1/customers/uplaodimage/{userId}  (multipart/form-data)
+// POST /api/v1/customers/me/profile-image (derives authenticated customer UUID from JWT on backend)
 export const uploadProfileImage = async (
-    userId: string,
-    file: File
+    userIdOrFile: string | File,
+    maybeFile?: File
 ): Promise<CustomerProfileResponseData> => {
+    const file = userIdOrFile instanceof File ? userIdOrFile : maybeFile;
+    if (!file) {
+        throw new Error("Image file is required");
+    }
     const formData = new FormData();
-    formData.append("file", file);   // must match @RequestParam name "file"
+    formData.append("file", file);
 
     const response = await apicall.post<CustomerProfileResponseData>(
-
-        `${BASE}/uplaodimage/${userId}`,
+        `${BASE}/me/profile-image`,
         formData
-        // don't set Content-Type manually; the browser adds the multipart boundary
-        , {
-            headers: { "Content-Type": "multipart/form-data" }
-        });
+    );
     return response.data;
 };

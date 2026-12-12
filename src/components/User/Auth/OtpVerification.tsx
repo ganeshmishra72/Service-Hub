@@ -2,16 +2,25 @@
 
 import * as React from "react";
 import Link from "next/link";
-import axios from "axios";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
-import { FiArrowLeft, FiArrowRight, FiAlertCircle, FiCheck, FiLoader, FiMail } from "react-icons/fi";
+import toast from "react-hot-toast";
+import {
+  FiArrowLeft,
+  FiArrowRight,
+  FiAlertCircle,
+  FiCheck,
+  FiLoader,
+  FiMail,
+} from "react-icons/fi";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import AuthLayout from "./Layout";
 import { resendVerificationEmail, verifyEmail } from "@/service/AuthService";
+import { extractAuthErrorMessage } from "@/lib/auth-errors";
 
 const OTP_LENGTH = 6;
-const RESEND_SECONDS = 30;
+const RESEND_SECONDS = 60;
 
 function maskEmail(email: string) {
   const [name, domain] = email.split("@");
@@ -27,100 +36,127 @@ interface OtpVerificationProps {
 export default function OtpVerification({ contact }: OtpVerificationProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const email = searchParams.get("email") || contact || "";
-  const [digits, setDigits] = React.useState<string[]>(Array(OTP_LENGTH).fill(""));
+  const initialEmail = (searchParams.get("email") || contact || "").trim();
+  const [emailInput, setEmailInput] = React.useState(initialEmail);
+  const effectiveEmail = (initialEmail || emailInput).trim().toLowerCase();
+
+  const [chars, setChars] = React.useState<string[]>(Array(OTP_LENGTH).fill(""));
   const [status, setStatus] = React.useState<"idle" | "loading" | "success" | "error">("idle");
   const [errorMessage, setErrorMessage] = React.useState("That code didn't match. Try again.");
-  const [secondsLeft, setSecondsLeft] = React.useState(RESEND_SECONDS);
+  const [secondsLeft, setSecondsLeft] = React.useState(initialEmail ? RESEND_SECONDS : 0);
   const [resending, setResending] = React.useState(false);
   const inputRefs = React.useRef<(HTMLInputElement | null)[]>([]);
 
   React.useEffect(() => {
     if (secondsLeft <= 0) return;
-    const timer = setInterval(() => setSecondsLeft((s) => s - 1), 1000);
+    const timer = setInterval(() => setSecondsLeft((s) => Math.max(0, s - 1)), 1000);
     return () => clearInterval(timer);
   }, [secondsLeft]);
 
   React.useEffect(() => {
-    inputRefs.current[0]?.focus();
-  }, []);
+    if (initialEmail) {
+      inputRefs.current[0]?.focus();
+    }
+  }, [initialEmail]);
 
-  function updateDigit(index: number, value: string) {
-    if (!/^[0-9]?$/.test(value)) return;
+  function updateChar(index: number, rawValue: string) {
+    const cleaned = rawValue.replace(/\s+/g, "").toUpperCase();
+    if (!/^[A-Z0-9]?$/.test(cleaned)) return;
     setStatus("idle");
-    setDigits((prev) => {
+    setChars((prev) => {
       const next = [...prev];
-      next[index] = value;
+      next[index] = cleaned;
       return next;
     });
-    if (value && index < OTP_LENGTH - 1) {
+    if (cleaned && index < OTP_LENGTH - 1) {
       inputRefs.current[index + 1]?.focus();
     }
   }
 
   function handleKeyDown(index: number, e: React.KeyboardEvent<HTMLInputElement>) {
-    if (e.key === "Backspace" && !digits[index] && index > 0) {
+    if (e.key === "Backspace" && !chars[index] && index > 0) {
       inputRefs.current[index - 1]?.focus();
+    } else if (e.key === "ArrowLeft" && index > 0) {
+      inputRefs.current[index - 1]?.focus();
+    } else if (e.key === "ArrowRight" && index < OTP_LENGTH - 1) {
+      inputRefs.current[index + 1]?.focus();
     }
   }
 
   function handlePaste(e: React.ClipboardEvent<HTMLInputElement>) {
-    const pasted = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, OTP_LENGTH);
+    const pasted = e.clipboardData
+      .getData("text")
+      .replace(/[^A-Za-z0-9]/g, "")
+      .toUpperCase()
+      .slice(0, OTP_LENGTH);
     if (!pasted) return;
     e.preventDefault();
     setStatus("idle");
     const next = Array(OTP_LENGTH).fill("");
-    pasted.split("").forEach((char, i) => (next[i] = char));
-    setDigits(next);
+    pasted.split("").forEach((char, i) => {
+      next[i] = char;
+    });
+    setChars(next);
     inputRefs.current[Math.min(pasted.length, OTP_LENGTH - 1)]?.focus();
   }
 
-  const code = digits.join("");
+  const code = chars.join("").trim();
   const isComplete = code.length === OTP_LENGTH;
+  const isValidEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(effectiveEmail);
 
   async function handleVerify() {
     if (!isComplete || status === "loading") return;
-    if (!email) {
-      setErrorMessage("No email address found. Register again to receive a code.");
+    if (!isValidEmail) {
+      setErrorMessage("Enter the email address associated with your account.");
       setStatus("error");
       return;
     }
     setStatus("loading");
     try {
-      await verifyEmail({ email, code });
+      await verifyEmail({ email: effectiveEmail, code });
+      toast.success("Email verified! You can now sign in.");
       setStatus("success");
     } catch (error) {
-      setErrorMessage(
-        axios.isAxiosError(error)
-          ? (error.response?.data as { message?: string } | undefined)?.message ||
-              "That code didn't match. Try again."
-          : "That code didn't match. Try again."
+      const msg = extractAuthErrorMessage(
+        error,
+        "That verification code didn't match or has expired."
       );
+      if (/already verified/i.test(msg)) {
+        toast.success("Your email is already verified. Please sign in.");
+        setStatus("success");
+        return;
+      }
+      setErrorMessage(msg);
       setStatus("error");
     }
   }
 
   async function handleResend() {
     if (secondsLeft > 0 || resending) return;
-    if (!email) {
-      setErrorMessage("No email address found. Register again to receive a code.");
+    if (!isValidEmail) {
+      setErrorMessage("Enter a valid email address first to resend your code.");
       setStatus("error");
       return;
     }
     setResending(true);
+    setStatus("idle");
     try {
-      await resendVerificationEmail(email);
+      await resendVerificationEmail(effectiveEmail);
       setSecondsLeft(RESEND_SECONDS);
-      setDigits(Array(OTP_LENGTH).fill(""));
-      setStatus("idle");
+      setChars(Array(OTP_LENGTH).fill(""));
+      toast.success(`Verification code sent to ${effectiveEmail}`);
       inputRefs.current[0]?.focus();
     } catch (error) {
-      setErrorMessage(
-        axios.isAxiosError(error)
-          ? (error.response?.data as { message?: string } | undefined)?.message ||
-              "Could not resend the code. Try again."
-          : "Could not resend the code. Try again."
+      const msg = extractAuthErrorMessage(
+        error,
+        "Could not resend the verification code. Please check your email address."
       );
+      if (/already verified/i.test(msg)) {
+        toast.success("Your email is already verified. Please sign in.");
+        setStatus("success");
+        return;
+      }
+      setErrorMessage(msg);
       setStatus("error");
     } finally {
       setResending(false);
@@ -130,7 +166,7 @@ export default function OtpVerification({ contact }: OtpVerificationProps) {
   return (
     <AuthLayout
       headline="One more step to a locked vault."
-      supportingText="We use a short-lived code instead of email links so a forwarded message can never grant access."
+      supportingText="We use a short-lived alphanumeric verification code so your email stays securely verified."
       footerPrompt="Wrong account?"
       footerLinkLabel="Sign in again"
       footerLinkHref="/login"
@@ -145,11 +181,15 @@ export default function OtpVerification({ contact }: OtpVerificationProps) {
 
       <div className="space-y-1.5">
         <h2 className="font-serif text-2xl text-[#14201A] dark:text-[#E8ECE6]">
-          Check your email
+          Verify your email
         </h2>
         <p className="flex items-center gap-1.5 text-sm text-[#5B6961] dark:text-[#8FA398]">
-          <FiMail className="h-4 w-4" />
-          We sent a 6-digit code to {maskEmail(email || "your email")}
+          <FiMail className="h-4 w-4 shrink-0" />
+          <span>
+            {initialEmail
+              ? `Enter the 6-character code sent to ${maskEmail(initialEmail)}`
+              : "Enter your email and the 6-character verification code"}
+          </span>
         </p>
       </div>
 
@@ -171,9 +211,9 @@ export default function OtpVerification({ contact }: OtpVerificationProps) {
               <FiCheck className="h-6 w-6" />
             </motion.span>
             <div>
-              <p className="font-medium text-[#14201A] dark:text-[#E8ECE6]">Verified</p>
+              <p className="font-medium text-[#14201A] dark:text-[#E8ECE6]">Email Verified</p>
               <p className="mt-1 text-sm text-[#5B6961] dark:text-[#8FA398]">
-                Your identity has been confirmed.
+                Your account email has been confirmed. You can now sign in.
               </p>
             </div>
             <Button
@@ -187,9 +227,31 @@ export default function OtpVerification({ contact }: OtpVerificationProps) {
             </Button>
           </motion.div>
         ) : (
-          <motion.div key="form" exit={{ opacity: 0 }} className="mt-8">
+          <motion.div key="form" exit={{ opacity: 0 }} className="mt-7 space-y-5">
+            {!initialEmail && (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="verify-email-input"
+                  className="text-xs font-medium text-[#14201A] dark:text-[#E8ECE6]"
+                >
+                  Account email
+                </label>
+                <Input
+                  id="verify-email-input"
+                  type="email"
+                  value={emailInput}
+                  onChange={(e) => {
+                    setEmailInput(e.target.value);
+                    setStatus("idle");
+                  }}
+                  placeholder="you@example.com"
+                  className="h-11 rounded-xl border-[#E4E1D6] bg-white dark:border-[#1F2B24] dark:bg-[#12211C]"
+                />
+              </div>
+            )}
+
             <div className="flex justify-between gap-2 sm:gap-3" onPaste={handlePaste}>
-              {digits.map((digit, index) => (
+              {chars.map((char, index) => (
                 <motion.input
                   key={index}
                   ref={(el) => {
@@ -202,19 +264,22 @@ export default function OtpVerification({ contact }: OtpVerificationProps) {
                     borderColor:
                       status === "error"
                         ? "#C0533B"
-                        : digit
+                        : char
                           ? "#1F5C4E"
                           : "#E4E1D6",
                   }}
                   transition={{ duration: 0.25, delay: index * 0.04 }}
                   whileFocus={{ scale: 1.05 }}
-                  inputMode="numeric"
+                  type="text"
+                  inputMode="text"
+                  autoCapitalize="characters"
+                  autoComplete="one-time-code"
                   maxLength={1}
-                  value={digit}
-                  onChange={(e) => updateDigit(index, e.target.value)}
+                  value={char}
+                  onChange={(e) => updateChar(index, e.target.value)}
                   onKeyDown={(e) => handleKeyDown(index, e)}
-                  aria-label={`Digit ${index + 1}`}
-                  className="h-12 w-11 rounded-xl border bg-white text-center text-lg font-medium text-[#14201A] outline-none transition-shadow duration-150 focus:ring-2 focus:ring-[#C89B3C]/40 dark:bg-[#12211C] dark:text-[#E8ECE6] sm:h-14 sm:w-12"
+                  aria-label={`Verification character ${index + 1}`}
+                  className="h-12 w-11 rounded-xl border bg-white text-center font-mono text-lg font-semibold uppercase text-[#14201A] outline-none transition-shadow duration-150 focus:ring-2 focus:ring-[#C89B3C]/40 dark:bg-[#12211C] dark:text-[#E8ECE6] sm:h-14 sm:w-12"
                 />
               ))}
             </div>
@@ -225,7 +290,7 @@ export default function OtpVerification({ contact }: OtpVerificationProps) {
                   initial={{ opacity: 0, height: 0 }}
                   animate={{ opacity: 1, height: "auto" }}
                   exit={{ opacity: 0, height: 0 }}
-                  className="mt-4 flex items-start gap-2 overflow-hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-400"
+                  className="flex items-start gap-2 overflow-hidden rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-950/30 dark:text-red-400"
                 >
                   <FiAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                   <span>{errorMessage}</span>
@@ -233,11 +298,11 @@ export default function OtpVerification({ contact }: OtpVerificationProps) {
               )}
             </AnimatePresence>
 
-            <motion.div whileHover={{ scale: 1.01 }} whileTap={{ scale: 0.98 }} className="mt-6">
+            <motion.div whileHover={{ scale: 1.01 }} whileTap={{ scale: 0.98 }}>
               <Button
                 type="button"
                 onClick={handleVerify}
-                disabled={!isComplete || status === "loading"}
+                disabled={!isComplete || status === "loading" || !isValidEmail}
                 className="h-11 w-full rounded-xl bg-[#1F5C4E] text-[#F5F6F1] hover:bg-[#1A4E42] disabled:opacity-50"
               >
                 {status === "loading" ? (
@@ -254,16 +319,17 @@ export default function OtpVerification({ contact }: OtpVerificationProps) {
               </Button>
             </motion.div>
 
-            <div className="mt-5 text-center text-sm text-[#5B6961] dark:text-[#8FA398]">
+            <div className="text-center text-sm text-[#5B6961] dark:text-[#8FA398]">
               {secondsLeft > 0 ? (
                 <span>Resend code in {secondsLeft}s</span>
               ) : (
                 <button
                   type="button"
+                  disabled={resending}
                   onClick={handleResend}
-                  className="font-medium text-[#1F5C4E] hover:text-[#C89B3C] dark:text-[#C89B3C]"
+                  className="font-medium text-[#1F5C4E] hover:text-[#C89B3C] disabled:opacity-50 dark:text-[#C89B3C]"
                 >
-                  Resend code
+                  {resending ? "Sending…" : "Resend verification code"}
                 </button>
               )}
             </div>

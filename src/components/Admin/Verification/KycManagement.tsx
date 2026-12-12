@@ -58,7 +58,7 @@ export default function KycManagement() {
   const verifyMutation = useUpdateProviderVerification();
   const reviewDocMutation = useAdminReviewKycDocument();
 
-  const [statusFilter, setStatusFilter] = useState<QueueFilter>("PENDING");
+  const [statusFilter, setStatusFilter] = useState<QueueFilter>("ALL");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<"VERIFIED" | "REJECTED" | null>(null);
@@ -79,11 +79,13 @@ export default function KycManagement() {
   const queue = useMemo(() => {
     const list = providersQuery.data ?? [];
     return list.filter((p) => {
-      const matchStatus = statusFilter === "ALL" || p.verificationStatus === statusFilter;
+      const normalizedStatus = p.verificationStatus || "PENDING";
+      const matchStatus = statusFilter === "ALL" || normalizedStatus === statusFilter;
       const q = search.trim().toLowerCase();
       const matchSearch =
         !q ||
         `${p.firstName} ${p.lastName}`.toLowerCase().includes(q) ||
+        (p.email ?? "").toLowerCase().includes(q) ||
         (p.phone ?? "").includes(q) ||
         p.id.toLowerCase().includes(q);
       return matchStatus && matchSearch;

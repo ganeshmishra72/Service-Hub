@@ -339,10 +339,32 @@ const LoginForm = () => {
         {loginError && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
+            className="space-y-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300"
           >
-            <FiAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>{loginError}</span>
+            <div className="flex items-start gap-2">
+              <FiAlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{loginError}</span>
+            </div>
+            {/verify your email|not verified/i.test(loginError) && (
+              <div className="pl-6">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    const email = formik.values.email.trim();
+                    router.push(
+                      email
+                        ? `/verify-otp?email=${encodeURIComponent(email)}`
+                        : "/verify-otp"
+                    );
+                  }}
+                  className="h-7 rounded-lg border-red-300 bg-white px-2.5 text-xs font-semibold text-red-700 hover:bg-red-100 dark:border-red-800 dark:bg-red-950 dark:text-red-200"
+                >
+                  Verify Email
+                </Button>
+              </div>
+            )}
           </div>
         )}
 

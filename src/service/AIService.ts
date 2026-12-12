@@ -1,5 +1,5 @@
-import apicall from "@/config/APIConfig";
-import aiApicall from "@/config/AIConfig";
+import apicall, { isBackendBaseUrlValid } from "@/config/APIConfig";
+import aiApicall, { AI_API_ORIGIN } from "@/config/AIConfig";
 
 export interface AlternativePrediction {
   problem: string;
@@ -69,7 +69,7 @@ export interface ClarificationResponse {
 }
 
 export interface PersistAIAnalysisRequest {
-  customerId: string;
+  customerId?: string;
   bookingId?: string;
   imageReference?: string;
   predictedProblem?: string;
@@ -123,13 +123,28 @@ function assertValidAnalysisResponse(data: unknown): AnalysisResponse {
  * Checks whether the separate FastAPI AI service is reachable and healthy.
  */
 export const checkAiHealth = async (): Promise<AiHealthStatus> => {
-  const response = await aiApicall.get<AiHealthStatus>("/health", {
+  if (AI_API_ORIGIN) {
+    try {
+      const response = await aiApicall.get<AiHealthStatus>("/health", {
+        timeout: 5000,
+      });
+      if (response.data && response.data.status === "ok") {
+        return response.data;
+      }
+    } catch {
+      // Fall through to gateway /api/v1/ai/health if gateway is reachable
+      if (!isBackendBaseUrlValid()) {
+        throw new Error("AI service is currently unreachable.");
+      }
+    }
+  }
+  const gwResponse = await apicall.get<AiHealthStatus>("/ai/health", {
     timeout: 5000,
   });
-  if (!response.data || response.data.status !== "ok") {
+  if (!gwResponse.data || gwResponse.data.status !== "ok") {
     throw new Error("Invalid AI health response received from AI service.");
   }
-  return response.data;
+  return gwResponse.data;
 };
 
 /**

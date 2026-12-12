@@ -5,6 +5,7 @@ import AdminLayout from "../Layout/AdminLayout";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import toast from "react-hot-toast";
 import {
   FiChevronLeft,
   FiChevronRight,
@@ -16,41 +17,66 @@ import {
   FiCheckCircle,
   FiClock,
   FiXCircle,
+  FiSlash,
+  FiCheck,
 } from "react-icons/fi";
 import CustomerDetailDrawer from "./CustomerDetailDrawer";
 import { CustomerProfileResponseData, VerificationStatus } from "@/types/customer";
 import { useAllCustomerProfiles } from "@/hooks/customerHooks";
- 
+import {
+  useUpdateCustomerStatus,
+  useUpdateCustomerVerification,
+} from "@/hooks/AdminHooks";
+import { extractAuthErrorMessage } from "@/lib/auth-errors";
 
 export default function CustomerManagement() {
   const [search, setSearch] = useState("");
   const [verificationFilter, setVerificationFilter] = useState("ALL");
   const [sortBy, setSortBy] = useState<"name" | "created">("name");
 
-  const [selectedCustomer, setSelectedCustomer] = useState<CustomerProfileResponseData | null>(null);
+  const [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+
+  // Confirmation modal state
+  const [confirmAction, setConfirmAction] = useState<{
+    customer: CustomerProfileResponseData;
+    type: "SUSPEND" | "ACTIVATE" | "VERIFY";
+  } | null>(null);
+  const [suspendReason, setSuspendReason] = useState("");
 
   // Pagination State
   const [currentPage, setCurrentPage] = useState(1);
   const pageSize = 10;
 
-  // React Query Hook - Fetches ALL customer profiles
+  // React Query Hook - Fetches ALL customer profiles (with enriched auth metadata)
   const { data: customerList = [], isLoading, isError } = useAllCustomerProfiles();
+  const verifyMutation = useUpdateCustomerVerification();
+  const statusMutation = useUpdateCustomerStatus();
+
+  const selectedCustomer = useMemo(
+    () => customerList.find((c) => c.id === selectedCustomerId) ?? null,
+    [customerList, selectedCustomerId]
+  );
 
   const filteredAndSorted = useMemo(() => {
     return customerList
       .filter((c) => {
         const matchVerification =
-          verificationFilter === "ALL" ||
-          (c.verificationStatus || "UNVERIFIED") === verificationFilter;
-        
+          verificationFilter === "ALL"
+            ? true
+            : verificationFilter === "SUSPENDED"
+            ? c.isActive === false
+            : (c.verificationStatus || "PENDING") === verificationFilter;
+
         const fullName = `${c.firstName || ""} ${c.lastName || ""}`.toLowerCase();
+        const q = search.trim().toLowerCase();
         const matchSearch =
-          !search.trim() ||
-          fullName.includes(search.toLowerCase()) ||
+          !q ||
+          fullName.includes(q) ||
+          (c.email && c.email.toLowerCase().includes(q)) ||
           (c.phone && c.phone.includes(search)) ||
-          (c.bio && c.bio.toLowerCase().includes(search.toLowerCase())) ||
-          c.id.toLowerCase().includes(search.toLowerCase());
+          (c.bio && c.bio.toLowerCase().includes(q)) ||
+          c.id.toLowerCase().includes(q);
 
         return matchVerification && matchSearch;
       })
@@ -65,9 +91,19 @@ export default function CustomerManagement() {
   const totalPages = Math.ceil(filteredAndSorted.length / pageSize) || 1;
 
   const handleExportCsv = () => {
-    const header = "id,firstName,lastName,phone,verificationStatus,createdAt";
+    const header = "id,userId,firstName,lastName,email,phone,verificationStatus,isActive,createdAt";
     const rows = filteredAndSorted.map((c) =>
-      [c.id, c.firstName ?? "", c.lastName ?? "", c.phone ?? "", c.verificationStatus ?? "", c.createdAt ?? ""]
+      [
+        c.id,
+        c.userId ?? "",
+        c.firstName ?? "",
+        c.lastName ?? "",
+        c.email ?? "",
+        c.phone ?? "",
+        c.verificationStatus ?? "",
+        c.isActive === false ? "SUSPENDED" : "ACTIVE",
+        c.createdAt ?? "",
+      ]
         .map((v) => `"${String(v).replaceAll('"', '""')}"`)
         .join(",")
     );
@@ -79,6 +115,7 @@ export default function CustomerManagement() {
     link.click();
     URL.revokeObjectURL(url);
   };
+
   const paginated = filteredAndSorted.slice(
     (currentPage - 1) * pageSize,
     currentPage * pageSize
@@ -107,9 +144,39 @@ export default function CustomerManagement() {
       default:
         return (
           <Badge className="bg-slate-100 text-slate-700 dark:bg-neutral-800 dark:text-neutral-400">
-            UNVERIFIED
+            PENDING
           </Badge>
         );
+    }
+  };
+
+  const handleConfirmAction = async () => {
+    if (!confirmAction) return;
+    try {
+      if (confirmAction.type === "VERIFY") {
+        await verifyMutation.mutateAsync({
+          customerId: confirmAction.customer.id,
+          status: "VERIFIED",
+        });
+        toast.success(`${confirmAction.customer.firstName} marked verified.`);
+      } else if (confirmAction.type === "SUSPEND") {
+        await statusMutation.mutateAsync({
+          customerId: confirmAction.customer.id,
+          active: false,
+          reason: suspendReason.trim() || "Suspended by administrator",
+        });
+        toast.success(`${confirmAction.customer.firstName}'s account has been suspended.`);
+      } else {
+        await statusMutation.mutateAsync({
+          customerId: confirmAction.customer.id,
+          active: true,
+        });
+        toast.success(`${confirmAction.customer.firstName}'s account has been reactivated.`);
+      }
+      setConfirmAction(null);
+      setSuspendReason("");
+    } catch (err) {
+      toast.error(extractAuthErrorMessage(err, "Administrative action failed."));
     }
   };
 
@@ -131,7 +198,7 @@ export default function CustomerManagement() {
               Customer Management & Accounts
             </h1>
             <p className="text-xs text-slate-500 dark:text-neutral-400 sm:text-sm">
-              Manage registered customer profiles, verification status, contact numbers, and bios.
+              Inspect profiles, verify accounts, manage suspensions, and review orders, payments, and complaints.
             </p>
           </div>
 
@@ -162,12 +229,12 @@ export default function CustomerManagement() {
                     setSearch(e.target.value);
                     setCurrentPage(1);
                   }}
-                  placeholder="Search by name, phone, bio, or ID..."
+                  placeholder="Search by name, email, phone, bio, or ID..."
                   className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-8 pr-3 text-xs outline-none transition focus:border-indigo-400 dark:border-white/10 dark:bg-neutral-800"
                 />
               </div>
 
-              {/* Verification Status Filter */}
+              {/* Verification / Account Status Filter */}
               <select
                 value={verificationFilter}
                 onChange={(e) => {
@@ -176,11 +243,11 @@ export default function CustomerManagement() {
                 }}
                 className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold outline-none focus:border-indigo-400 dark:border-white/10 dark:bg-neutral-800"
               >
-                <option value="ALL">All Verification Statuses</option>
+                <option value="ALL">All Customers</option>
                 <option value="VERIFIED">Verified</option>
-                <option value="PENDING">Pending</option>
-                <option value="UNVERIFIED">Unverified</option>
+                <option value="PENDING">Pending Verification</option>
                 <option value="REJECTED">Rejected</option>
+                <option value="SUSPENDED">Suspended Accounts</option>
               </select>
             </div>
 
@@ -216,8 +283,8 @@ export default function CustomerManagement() {
                 <thead>
                   <tr className="border-b border-slate-200/80 bg-slate-50 text-[11px] font-bold text-slate-500 uppercase dark:border-white/10 dark:bg-neutral-800/50 dark:text-neutral-400">
                     <th className="py-3 px-4">Customer</th>
-                    <th className="py-3 px-4">Phone</th>
-                    <th className="py-3 px-4">Bio</th>
+                    <th className="py-3 px-4">Contact</th>
+                    <th className="py-3 px-4">Account</th>
                     <th className="py-3 px-4">Verification</th>
                     <th className="py-3 px-4">Joined At</th>
                     <th className="py-3 px-4 text-center">Actions</th>
@@ -231,77 +298,115 @@ export default function CustomerManagement() {
                       </td>
                     </tr>
                   ) : (
-                    paginated.map((c:any) => (
-                      <tr
-                        key={c.id}
-                        className="group transition-colors hover:bg-slate-50/70 dark:hover:bg-white/[0.02]"
-                      >
-                        {/* Profile Image & Name */}
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-2.5">
-                            {c.profileImageUrl ? (
-                              <img
-                                src={c.profileImageUrl}
-                                alt={`${c.firstName} ${c.lastName}`}
-                                className="h-8 w-8 rounded-xl object-cover"
-                              />
-                            ) : (
-                              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 font-bold dark:bg-indigo-500/15 dark:text-indigo-400">
-                                {c.firstName ? c.firstName.charAt(0) : <FiUser />}
+                    paginated.map((c: CustomerProfileResponseData) => {
+                      const suspended = c.isActive === false;
+                      return (
+                        <tr
+                          key={c.id}
+                          className="group transition-colors hover:bg-slate-50/70 dark:hover:bg-white/[0.02]"
+                        >
+                          {/* Profile Image & Name */}
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-2.5">
+                              {c.profileImageUrl ? (
+                                <img
+                                  src={c.profileImageUrl}
+                                  alt={`${c.firstName} ${c.lastName}`}
+                                  className="h-8 w-8 rounded-xl object-cover"
+                                />
+                              ) : (
+                                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 font-bold dark:bg-indigo-500/15 dark:text-indigo-400">
+                                  {c.firstName ? c.firstName.charAt(0) : <FiUser />}
+                                </div>
+                              )}
+                              <div>
+                                <p className="font-bold text-slate-900 dark:text-white">
+                                  {c.firstName} {c.lastName}
+                                </p>
+                                <span className="text-[11px] text-slate-500 block truncate max-w-[180px]">
+                                  {c.email || `ID: ${c.id.slice(0, 8)}`}
+                                </span>
                               </div>
-                            )}
-                            <div>
-                              <p className="font-bold text-slate-900 dark:text-white">
-                                {c.firstName} {c.lastName}
-                              </p>
-                              <span className="font-mono text-[10px] text-slate-400 block truncate max-w-[150px]">
-                                Profile ID: {c.id}
-                              </span>
                             </div>
-                          </div>
-                        </td>
+                          </td>
 
-                        {/* Phone */}
-                        <td className="py-3 px-4 font-mono text-slate-700 dark:text-neutral-300">
-                          {c.phone || "—"}
-                        </td>
+                          {/* Phone */}
+                          <td className="py-3 px-4 font-mono text-slate-700 dark:text-neutral-300">
+                            {c.phone || "Not provided"}
+                          </td>
 
-                        {/* Bio */}
-                        <td className="py-3 px-4 text-slate-600 dark:text-neutral-300">
-                          <span className="truncate max-w-[180px] block">
-                            {c.bio || "No bio provided."}
-                          </span>
-                        </td>
+                          {/* Account Status */}
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            {suspended ? (
+                              <Badge className="bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-300">
+                                SUSPENDED
+                              </Badge>
+                            ) : (
+                              <Badge className="bg-slate-100 text-slate-700 dark:bg-white/10 dark:text-neutral-200">
+                                ACTIVE
+                              </Badge>
+                            )}
+                          </td>
 
-                        {/* Verification Status */}
-                        <td className="py-3 px-4 whitespace-nowrap">
-                          {renderVerificationBadge(c.verificationStatus)}
-                        </td>
+                          {/* Verification Status */}
+                          <td className="py-3 px-4 whitespace-nowrap">
+                            {renderVerificationBadge(c.verificationStatus)}
+                          </td>
 
-                        {/* Created At */}
-                        <td className="py-3 px-4 text-slate-500 text-[11px] whitespace-nowrap">
-                          {c.createdAt ? new Date(c.createdAt).toLocaleDateString() : "—"}
-                        </td>
+                          {/* Created At */}
+                          <td className="py-3 px-4 text-slate-500 text-[11px] whitespace-nowrap">
+                            {c.createdAt ? new Date(c.createdAt).toLocaleDateString() : "—"}
+                          </td>
 
-                        {/* Actions */}
-                        <td className="py-3 px-4 text-center whitespace-nowrap">
-                          <div className="flex items-center justify-center gap-1.5">
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => {
-                                setSelectedCustomer(c);
-                                setIsDrawerOpen(true);
-                              }}
-                              className="h-7 px-2.5 text-xs font-semibold"
-                            >
-                              <FiEye className="mr-1 h-3 w-3" />
-                              View
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
+                          {/* Actions */}
+                          <td className="py-3 px-4 text-center whitespace-nowrap">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setSelectedCustomerId(c.id);
+                                  setIsDrawerOpen(true);
+                                }}
+                                className="h-7 px-2.5 text-xs font-semibold"
+                              >
+                                <FiEye className="mr-1 h-3 w-3" />
+                                View
+                              </Button>
+                              {c.verificationStatus !== "VERIFIED" && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setConfirmAction({ customer: c, type: "VERIFY" })}
+                                  className="h-7 px-2 text-xs font-semibold text-emerald-700 border-emerald-200 hover:bg-emerald-50 dark:border-emerald-500/30 dark:text-emerald-300"
+                                >
+                                  <FiCheck className="mr-1 h-3 w-3" />
+                                  Verify
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  setConfirmAction({
+                                    customer: c,
+                                    type: suspended ? "ACTIVATE" : "SUSPEND",
+                                  })
+                                }
+                                className={
+                                  suspended
+                                    ? "h-7 px-2 text-xs font-semibold text-indigo-700 border-indigo-200 hover:bg-indigo-50 dark:text-indigo-300"
+                                    : "h-7 px-2 text-xs font-semibold text-rose-700 border-rose-200 hover:bg-rose-50 dark:text-rose-300"
+                                }
+                              >
+                                <FiSlash className="mr-1 h-3 w-3" />
+                                {suspended ? "Activate" : "Suspend"}
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -322,30 +427,86 @@ export default function CustomerManagement() {
                 variant="outline"
                 disabled={currentPage === 1}
                 onClick={() => setCurrentPage((p) => p - 1)}
-                className="h-8 rounded-lg text-xs"
+                className="h-7 px-2 text-xs"
               >
-                <FiChevronLeft className="mr-1 h-3 w-3" />
-                Previous
+                <FiChevronLeft className="h-3.5 w-3.5" />
               </Button>
-              <span className="font-semibold text-slate-900 dark:text-white px-2">
+              <span className="font-semibold text-slate-700 dark:text-neutral-300">
                 Page {currentPage} of {totalPages}
               </span>
               <Button
                 size="sm"
                 variant="outline"
-                disabled={currentPage === totalPages}
+                disabled={currentPage >= totalPages}
                 onClick={() => setCurrentPage((p) => p + 1)}
-                className="h-8 rounded-lg text-xs"
+                className="h-7 px-2 text-xs"
               >
-                Next
-                <FiChevronRight className="ml-1 h-3 w-3" />
+                <FiChevronRight className="h-3.5 w-3.5" />
               </Button>
             </div>
           </div>
         </Card>
       </div>
 
-      {/* Customer Detail Drawer */}
+      {/* Confirmation Dialog */}
+      {confirmAction && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-neutral-900">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              {confirmAction.type === "VERIFY"
+                ? `Verify ${confirmAction.customer.firstName}?`
+                : confirmAction.type === "SUSPEND"
+                ? `Suspend ${confirmAction.customer.firstName}?`
+                : `Reactivate ${confirmAction.customer.firstName}?`}
+            </h3>
+            <p className="mt-1.5 text-xs text-slate-500 dark:text-neutral-400">
+              {confirmAction.type === "VERIFY"
+                ? "This updates the customer verification status to VERIFIED and records an audit entry."
+                : confirmAction.type === "SUSPEND"
+                ? "Suspending disables sign-in in Keycloak & Auth Service until reactivated."
+                : "This restores customer sign-in access immediately."}
+            </p>
+            {confirmAction.type === "SUSPEND" && (
+              <input
+                value={suspendReason}
+                onChange={(e) => setSuspendReason(e.target.value)}
+                placeholder="Reason for suspension (optional)"
+                className="mt-3 w-full rounded-xl border border-slate-200 px-3 py-2 text-xs dark:border-white/10 dark:bg-neutral-800"
+              />
+            )}
+            <div className="mt-5 flex justify-end gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setConfirmAction(null);
+                  setSuspendReason("");
+                }}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                onClick={handleConfirmAction}
+                disabled={verifyMutation.isPending || statusMutation.isPending}
+                className={
+                  confirmAction.type === "SUSPEND"
+                    ? "bg-rose-600 text-white hover:bg-rose-700"
+                    : "bg-emerald-600 text-white hover:bg-emerald-700"
+                }
+              >
+                {verifyMutation.isPending || statusMutation.isPending ? "Saving..." : "Confirm"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Detail Slide Drawer */}
       <CustomerDetailDrawer
         customer={selectedCustomer}
         isOpen={isDrawerOpen}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useEffect } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import Image from "next/image";
@@ -37,6 +38,8 @@ import {
   AvatarFallback,
 } from "@/components/ui/avatar";
 import { CustomerProfileResponseData } from "@/types/customer";
+import type { AddressResponse } from "@/types/address";
+import { useMyAddresses } from "@/hooks/AddressHooks";
 import { useMyProfile, useUpdateProfile, useUploadProfileImage } from "@/hooks/customerHooks";
 import { useAuthStore } from "@/store/AuthStore";
 import { useAICreditUsageSummary, useCustomerAIAnalyses, useAIConversations } from "@/hooks/AIHooks";
@@ -113,36 +116,72 @@ const formatDate = (iso?: string) =>
       })
     : "—";
 
-// Map backend response -> the shape this UI already uses
+interface StoreAuthSnapshot {
+  email: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  role: string | null;
+  emailVerified: boolean;
+  phoneVerified: boolean;
+  lastLoginAt: string | null;
+}
+
+// Map backend response + auth store + saved addresses -> the shape this UI uses
 function toUserProfile(
   p: CustomerProfileResponseData,
-  auth?: AuthInfo
+  auth?: AuthInfo,
+  storeAuth?: StoreAuthSnapshot,
+  addresses: AddressResponse[] = []
 ): UserProfile {
-  const verified = p.verificationStatus === "VERIFIED";
+  const email = p.email?.trim() || auth?.email || storeAuth?.email || "Not provided";
+  const derivedUsername =
+    p.username?.trim() ||
+    auth?.username ||
+    (email !== "Not provided" && email.includes("@") ? email.split("@")[0] : p.firstName || "Not provided");
+
+  const emailVerified = Boolean(
+    p.emailVerified ?? storeAuth?.emailVerified ?? (p.verificationStatus === "VERIFIED")
+  );
+  const phoneVerified = Boolean(p.phoneVerified ?? storeAuth?.phoneVerified ?? false);
   const accountStatus: AccountStatus =
-    p.verificationStatus === "VERIFIED"
-      ? "active"
-      : p.verificationStatus === "REJECTED"
+    p.isActive === false || p.verificationStatus === "REJECTED"
       ? "suspended"
+      : emailVerified || p.verificationStatus === "VERIFIED"
+      ? "active"
       : "pending";
+
+  const primaryAddr = addresses.find((a) => a.isDefault) ?? addresses[0];
+  const formattedAddress = primaryAddr
+    ? [
+        primaryAddr.addressLine1,
+        primaryAddr.addressLine2,
+        primaryAddr.city,
+        primaryAddr.state,
+        primaryAddr.pincode,
+      ]
+        .filter(Boolean)
+        .join(", ")
+    : "Not added yet";
+
+  const lastLoginSource = p.lastLoginAt ?? storeAuth?.lastLoginAt ?? undefined;
+  const normalizedRole = (auth?.role || storeAuth?.role?.toLowerCase() || "customer") as UserRole;
 
   return {
     profileImage: p.profileImageUrl ?? "",
-    firstName: p.firstName,
-    lastName: p.lastName,
-    username: auth?.username ?? "—",
-    email: auth?.email ?? "—",
-
-    emailVerified: verified, // set to VERIFIED when the OTP is verified
-    phone: p.phone,
-    phoneVerified: false, // no phone verification yet
-    role: auth?.role ?? "customer",
+    firstName: p.firstName || storeAuth?.firstName || "User",
+    lastName: p.lastName || storeAuth?.lastName || "",
+    username: derivedUsername,
+    email,
+    emailVerified,
+    phone: p.phone?.trim() || "Not provided",
+    phoneVerified,
+    role: normalizedRole,
     accountStatus,
     accountCreated: formatDate(p.createdAt),
-    lastLogin: auth?.lastLogin ?? "—",
-    address: "Not added yet", // replace when you expose the addresses endpoint
+    lastLogin: lastLoginSource ? formatDate(lastLoginSource) : (auth?.lastLogin ?? "Current session"),
+    address: formattedAddress,
     bio: p.bio ?? "",
-    kycDocuments: [], // replace when KYC endpoint exists (providers)
+    kycDocuments: [],
   };
 }
 
@@ -252,20 +291,26 @@ export default function ProfilePage({ authInfo }: ProfilePageProps) {
 
   // ---- data + mutations ----
   const { data: profile, isLoading, isError } = useMyProfile();
+  const { data: addresses = [] } = useMyAddresses();
   const updateMutation = useUpdateProfile();
   const uploadMutation = useUploadProfileImage();
   const { data: creditSummary } = useAICreditUsageSummary();
-  const { data: aiDiagnoses } = useCustomerAIAnalyses(profile?.id);
+  const { data: aiDiagnoses } = useCustomerAIAnalyses(profile?.userId);
   const { data: aiConversations } = useAIConversations();
   const { data: customerPayments = [] } = useCustomerPayments();
   const { data: customerInvoices = [] } = useCustomerInvoices();
-  // const deleteMutation = useDeleteAccount();
 
   // ---- edit form state ----
   const [editing, setEditing] = useState(false);
 
   const isAuthenticated = useAuthStore((state) => state.isAuthenticated);
   const role = useAuthStore((state) => state.role);
+  const authEmail = useAuthStore((state) => state.email);
+  const authFirstName = useAuthStore((state) => state.firstName);
+  const authLastName = useAuthStore((state) => state.lastName);
+  const authEmailVerified = useAuthStore((state) => state.emailVerified);
+  const authPhoneVerified = useAuthStore((state) => state.phoneVerified);
+  const authLastLoginAt = useAuthStore((state) => state.lastLoginAt);
   useEffect(() => {
     if (!isAuthenticated) {
       router.replace("/login");
@@ -302,22 +347,34 @@ export default function ProfilePage({ authInfo }: ProfilePageProps) {
     );
   }
 
-  const user = toUserProfile(profile, authInfo);
+  const user = toUserProfile(
+    profile,
+    authInfo,
+    {
+      email: authEmail,
+      firstName: authFirstName,
+      lastName: authLastName,
+      role,
+      emailVerified: authEmailVerified,
+      phoneVerified: authPhoneVerified,
+      lastLoginAt: authLastLoginAt,
+    },
+    addresses
+  );
   const isProvider = user.role === "provider";
 
   // ---- handlers ----
   const startEdit = () => {
     setForm({
-      firstName: user.firstName,
-      lastName: user.lastName,
-      phone: user.phone,
-      bio: user.bio,
+      firstName: profile.firstName ?? "",
+      lastName: profile.lastName ?? "",
+      phone: profile.phone ?? "",
+      bio: profile.bio ?? "",
     });
     setEditing(true);
   };
 
   const handleSave = () => {
-
     updateMutation.mutate(form, {
       onSuccess: () => setEditing(false),
     });
@@ -327,8 +384,8 @@ export default function ProfilePage({ authInfo }: ProfilePageProps) {
     const file = e.target.files?.[0];
     if (!file) return;
     setImgError(false);
-    uploadMutation.mutate({ userId: profile.id, file });
-    e.target.value = ""; // allow picking the same file again
+    uploadMutation.mutate({ file });
+    e.target.value = "";
   };
 
   // const handleDelete = () => {
@@ -585,7 +642,19 @@ export default function ProfilePage({ authInfo }: ProfilePageProps) {
                     value={user.phone}
                     trailing={<VerificationPill verified={user.phoneVerified} />}
                   />
-                  <InfoRow icon={<FiMapPin className="h-4 w-4" />} label="Address" value={user.address} />
+                  <InfoRow
+                    icon={<FiMapPin className="h-4 w-4" />}
+                    label="Address"
+                    value={user.address}
+                    trailing={
+                      <Link
+                        href="/location"
+                        className="text-xs font-medium text-[#1F5C4E] hover:underline dark:text-[#C89B3C]"
+                      >
+                        {addresses.length > 0 ? "Change" : "Add address"}
+                      </Link>
+                    }
+                  />
                 </div>
               </CardContent>
             </Card>
@@ -936,15 +1005,13 @@ export default function ProfilePage({ authInfo }: ProfilePageProps) {
                     Permanently remove your account and profile data.
                   </p>
                 </div>
-                <Button
-                  variant="outline"
-                  // onClick={handleDelete}
-                  // disabled={deleteMutation.isPending}
-                  className="gap-2 border-rose-300 text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-400"
+                <Link
+                  href="/contact"
+                  className="inline-flex items-center gap-2 rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 dark:border-rose-500/40 dark:text-rose-400"
                 >
-                  <FiTrash2 className="h-4 w-4" />
-                  {/* {deleteMutation.isPending ? "Deleting..." : "Delete account"} */}
-                </Button>
+                  <FiTrash2 className="h-3.5 w-3.5" />
+                  Request Account Deletion
+                </Link>
               </CardContent>
             </Card>
           </motion.div>

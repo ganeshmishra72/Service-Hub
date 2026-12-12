@@ -44,28 +44,35 @@ function applyAuthenticatedSession(
     }
     const decoded = decodeJwtSafely(loginResponse.accessToken);
     const { loginData, setUser } = useAuthStore.getState();
+    const canonicalUserId = decoded.sub || loginResponse.userId;
 
     getQueryClient().clear();
 
     loginData({
         accessToken: loginResponse.accessToken,
         refreshToken: loginResponse.refreshToken,
-        userId: loginResponse.userId,
-        email: loginResponse.email,
+        userId: canonicalUserId,
+        email: loginResponse.email || decoded.email || "",
         role: loginResponse.role,
         expiresIn: loginResponse.expiresIn,
         message: loginResponse.message,
         firstName: loginResponse.firstName || decoded.given_name,
         lastName: loginResponse.lastName || decoded.family_name,
+        emailVerified: loginResponse.emailVerified,
+        phoneVerified: loginResponse.phoneVerified,
+        lastLoginAt: loginResponse.lastLoginAt,
     });
 
     setUser({
-        id: loginResponse.userId,
-        email: loginResponse.email,
+        id: canonicalUserId,
+        email: loginResponse.email || decoded.email || "",
         role: loginResponse.role,
         firstName: loginResponse.firstName || decoded.given_name || "",
         lastName: loginResponse.lastName || decoded.family_name || "",
         phoneNumber: "",
+        emailVerified: loginResponse.emailVerified,
+        phoneVerified: loginResponse.phoneVerified,
+        lastLoginAt: loginResponse.lastLoginAt,
         message: "",
     });
 
